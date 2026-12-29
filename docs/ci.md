@@ -35,7 +35,7 @@ jobs:
 
 The script and the contract both come from the base branch, while the commands run against the pull request's code. If you installed the skill in `.agents/skills`, change the path.
 
-Files that setup steps create or rewrite count as changes. Keep them ignored by git, or list them in the contract's `ignore`.
+Files that setup steps create or rewrite under a `protect` path count as changes. Keep them ignored by git, or list them in the contract's `ignore`.
 
 | Exit | Meaning |
 | --- | --- |

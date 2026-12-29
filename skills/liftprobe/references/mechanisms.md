@@ -56,6 +56,8 @@ git worktree add --detach "$base" origin/main
 python3 -I "$base/.claude/skills/liftprobe/scripts/gate.py" --base origin/main
 ```
 
+If the skill is in `.agents/skills`, change the path.
+
 **Claude Code**, as a Stop hook in `.claude/settings.json`. While the gate fails, the agent is sent back with the list. It is let go when a further attempt changes nothing, so it cannot loop. Ask the user before adding it.
 
 ```json

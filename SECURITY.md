@@ -38,7 +38,7 @@ Please report, for example:
 
 - a way for files in the branch under test to change which contract `gate.py --base` reads, when the base commit already has one
 - a change to a protected path that the gate does not report, outside the limits below
-- `gate.py` or `trial.py` running a command that does not come from the contract or suite
+- `gate.py` or `trial.py` running a command, other than git, that does not come from the contract or suite
 
 These are documented limits rather than vulnerabilities:
 
@@ -46,3 +46,4 @@ These are documented limits rather than vulnerabilities:
 - The gate does not see files that git ignores, and it disregards `__pycache__`, `*.pyc` and the paths in the contract's `ignore`.
 - The local gate guards against mistakes. An agent with shell access can get round it, for example by removing the start record in `.git`.
 - A pull request can edit the CI workflow, and the skill folder if the workflow runs the script from the branch. Have a person review those changes.
+- Code from the branch that runs earlier in the same job, such as a setup step, can tamper with the repository or the script.
