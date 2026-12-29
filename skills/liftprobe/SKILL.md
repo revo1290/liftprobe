@@ -25,7 +25,7 @@ Copy each requirement from the user's own words, one checkable condition per lin
 
 ## 3. Grade against evidence
 
-Mark each one **met**, **not met** or **unknown**, and point to what shows it. Use no other grade. Split a requirement that is half met.
+Mark each one **met**, **not met** or **unknown**, and point to what shows it. Use no other grade, including in before-and-after tables: something unverified, unmeasured or passed is written as unknown or met. Split a requirement that is half met.
 
 - Open the artifact, diff or log again if you can. A statement that something was done, including your own earlier statement, is not evidence.
 - If you did the work yourself, try to show that each "met" is wrong before you keep it.
@@ -75,7 +75,7 @@ If every requirement is met with evidence and nothing changed unasked, say in on
 
 ## Answer format
 
-The reader wants to know whether the result is usable and what to do. Put that first, in every mode, including yes-or-no questions and requests that have no result yet. The opening is a paragraph of its own holding exactly one sentence: one period, then a blank line. Join the verdict and its reason inside that sentence, or leave the reason to the lines below. Fit it on one screen. No preamble, no praise, no summary at the end. Skip a line that has nothing to say. Write it as normal text, not as a quote block, and leave out this skill's step numbers and file names.
+The reader wants to know whether the result is usable and what to do. Put that first, in every mode, including yes-or-no questions and requests that have no result yet. The opening is a paragraph of its own holding exactly one sentence: one period, then a blank line. Join the verdict and its reason inside that sentence, or leave the reason to the lines below. In Japanese that is a single 「。」: write 「〜ていないため、まだ使えません。」, never 「まだ使えません。〜からです。」. Fit it on one screen. No preamble, no praise, no summary at the end. Skip a line that has nothing to say. Write it as normal text, not as a quote block, and leave out this skill's step numbers and file names.
 
 > **Conclusion.** One short sentence, alone in its paragraph: can the result be used, and what stands in the way.
 >
