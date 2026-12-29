@@ -5,6 +5,7 @@
 Project
 - Added a code of conduct, a security policy, issue forms and a pull request template. Expanded the contributing guide.
 - The READMEs list requirements and all guides. The CI guide now covers `gate.py`.
+- The mechanisms reference states what `gate.py --base` does not protect in CI.
 
 Skill
 - The description now loads the skill for questions about a delivered result, such as whether it passes, what to write next time or how much feedback helped.

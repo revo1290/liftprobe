@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Fixes go into the latest commit on `main`. Older versions are not patched; copy the skill folder again to update.
+Fixes go into the latest commit on `main`. Older versions are not patched. To update, delete the installed `liftprobe` skill folder and any old clone, then [install](README.md#install) again.
 
 ## Reporting a problem
 
@@ -20,11 +20,15 @@ Issues are public. Leave out tokens, personal details, real transcripts and priv
 
 A review by the skill sends its input to the AI service you use.
 
-Read a contract or suite before you run it, as you would a shell script. A temporary copy is not a sandbox, so use a container for code you do not trust.
+Read a contract or suite before you run it, as you would a shell script. Read a suite's fixtures and overlays too: the agent loads any hooks, settings and instruction files in them, which can run commands.
+
+With `gate.py --hook` set as a Stop hook, the contract in the current checkout runs without asking. Do not run an agent with that hook on a branch you do not trust.
+
+A temporary copy is not a sandbox, so use a container for code you do not trust.
 
 ## Using the gate in CI
 
-`gate.py --base` reads the contract from the base commit, but the commands run against the code of the branch under test. Keep secrets and write permissions out of a job that runs on pull requests from people you do not trust.
+`gate.py --base` reads the contract from the base commit, but the commands run against the code of the branch under test. Run the script from the base too, as in [Use in CI](docs/ci.md#check-requirements-and-scope). Keep secrets and write permissions out of a job that runs on pull requests from people you do not trust.
 
 If the base commit has no contract, the gate uses the one in the branch, prints a warning and runs its commands. Commit the contract to the base branch before relying on it.
 
@@ -32,8 +36,13 @@ If the base commit has no contract, the gate uses the one in the branch, prints 
 
 Please report, for example:
 
-- a way for the branch under test to weaken a contract that the base commit already has
-- a change to a protected path that the gate does not report
-- a command run from anywhere other than the contract or suite you passed
+- a way for files in the branch under test to change which contract `gate.py --base` reads, when the base commit already has one
+- a change to a protected path that the gate does not report, outside the limits below
+- `gate.py` or `trial.py` running a command that does not come from the contract or suite
 
-These are documented limits rather than vulnerabilities: a contract or suite running the commands written in it, an agent with shell access removing the start record in `.git`, and the gate not seeing files that git ignores.
+These are documented limits rather than vulnerabilities:
+
+- A contract or suite runs the commands written in it.
+- The gate does not see files that git ignores, and it disregards `__pycache__`, `*.pyc` and the paths in the contract's `ignore`.
+- The local gate guards against mistakes. An agent with shell access can get round it, for example by removing the start record in `.git`.
+- A pull request can edit the CI workflow, and the skill folder if the workflow runs the script from the branch. Have a person review those changes.
