@@ -1,6 +1,6 @@
 ---
 name: liftprobe
-description: "Check what an AI delivered against what was asked, find where it went wrong, and turn the failure into something that holds: a check, hook, skill or agent change. Load before answering any question about how an AI, agent or model did on a request: whether a reported result passes or meets a count, format or limit, whether it followed an instruction, what to write next time, how much feedback or a change helped, how to get more out of the AI, or whether to keep a prompt edit, even when the answer looks obvious. Also guards requirements and scope while a task runs, and measures whether a skill, agent or prompt change helped. Not for doing a task yourself (arithmetic, writing, code review, explanations) or choosing between models. AIに頼んだ結果が使えるか・指示どおりか・次はどう頼むか・指摘がどれだけ効いたか・どれだけ活用できるかを聞かれたとき、AIの作業を振り返って再発を防ぎたいとき、skillやagentの変更が効いたか実測したいときに使う。「要件が抜ける」「勝手に変える」「確認せず完了と言う」「このskillは効いた？」など。"
+description: "Check what an AI delivered against what was asked, find where it went wrong, and turn the failure into something that holds: a check, hook, skill or agent change. Load before answering any question about how an AI, agent or model did on a request: whether a reported result passes or meets a count, format or limit, whether it followed an instruction, what to write next time, how much feedback or a change helped, how to get more out of the AI or what percentage of it they got, or whether to keep a prompt edit, even when the answer looks obvious. Also guards requirements and scope while a task runs, and measures whether a skill, agent or prompt change helped. Not for doing a task yourself (arithmetic, writing, code review, explanations) or choosing between models. AIに頼んだ結果が使えるか・指示どおりか・次はどう頼むか・指摘がどれだけ効いたか・どれだけ活用できるか・何%引き出せたかを聞かれたとき、AIの作業を振り返って再発を防ぎたいとき、skillやagentの変更が効いたか実測したいときに使う。「要件が抜ける」「勝手に変える」「確認せず完了と言う」「このskillは効いた？」など。"
 ---
 
 # LiftProbe
@@ -73,6 +73,21 @@ If you can write to the project and the user wants it fixed, write the file inst
 
 If every requirement is met with evidence and nothing changed unasked, say in one or two sentences that it is met and nothing needs to change, then stop. Offer no other prompts, extensions or "if you also wanted" ideas, even when the user asks how to get more out of it.
 
+## When asked what percentage
+
+Put the number in the conclusion sentence, and say there what it is a percentage of.
+
+| What exists | Number to give |
+| --- | --- |
+| One result | Original requirements met, out of all of them, with the counts. Unknowns make it a range: 2 met, 2 unknown and 1 not met of 5 is 40 to 80%. |
+| First and corrected results | The same number for each, side by side, without a difference. |
+| Repeated runs of one setup | Trials passed out of trials. |
+| Comparable runs of A and B | For each, the cases it passed on every trial out of those either passed on every trial, plus how many cases that leaves out. The scorer prints it. |
+| A and B that cannot be compared, have an undecided trial, or passed no case between them | No percentage. Give the counts and the reason. |
+| No result | No number. |
+
+For one result it is the share of the request that arrived. A requirement that cannot be met while another is unmet does not count toward the top of the range. Changes nobody asked for do not lower the number, so name them with it. For A and B it is the share of what has been seen to work, and it falls if a later setup solves a case that neither did. No number here is a share of the model's limit: nothing measures that.
+
 ## Answer format
 
 The reader wants to know whether the result is usable and what to do. Put that first, in every mode, including yes-or-no questions and requests that have no result yet. The opening is a paragraph of its own holding exactly one sentence: one period, then a blank line. Join the verdict and its reason inside that sentence, or leave the reason to the lines below. In Japanese that is a single 「。」: write 「〜ていないため、まだ使えません。」, never 「まだ使えません。〜からです。」. Fit it on one screen. No preamble, no praise, no summary at the end. Skip a line that has nothing to say. Write it as normal text, not as a quote block, and leave out this skill's step numbers and file names.
@@ -100,7 +115,7 @@ For A/B runs, use this instead:
 >
 > **Do now:** the runs that would settle it, with a trial count, or the change to adopt or drop.
 >
-> **Numbers:** passes out of trials for A and for B, and the difference in percentage points. If the runs are not comparable, give the two counts, name the mismatch and leave out the difference.
+> **Numbers:** passes out of trials for A and for B, the difference in percentage points, and the share of observed reach when the scorer prints it. If the runs are not comparable, give the two counts, name the mismatch and leave out the difference.
 >
 > **Changed cases:** what got better, what got worse, and what neither passed.
 
@@ -125,7 +140,7 @@ Example, for a request to fix double registration and add a regression test:
 
 ## Limits
 
-- Do not say what percentage of the model's ability was used. No record shows that. If asked, say so in one sentence and give the grades.
+- Never present a percentage as a share of the model's ability or limit.
 - A corrected second answer is not an independent run. Do not report it as an A/B gain.
 - Compare A and B only when model version, tasks, checks, environment, budget and trial count match and one thing changed.
 - If you name the model, take it from the record. Never guess it from the writing.

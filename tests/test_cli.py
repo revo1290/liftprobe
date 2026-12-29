@@ -39,7 +39,20 @@ class Outcomes(unittest.TestCase):
         self.assertEqual(pair["improved"], ["duplicate", "missing-id"])
         self.assertEqual(pair["regressed"], ["empty-id"])
         self.assertEqual(pair["all_pass"]["neither"], ["concurrent-create"])
-        self.assertEqual(pair["observed_coverage"], {"baseline": 2, "either": 4})
+        self.assertEqual(pair["observed_coverage"], {"baseline": 2, "candidate": 3, "either": 4})
+        self.assertIn("A 50% -> B 75% (counts 4 of 5 case(s)", run(json.dumps(sample()), "--lang", "en").stdout)
+
+    def test_observed_reach_shows_what_it_leaves_out(self):
+        def reach_line(passes):
+            data = sample()
+            data["checks"] = {"ok": True}
+            data["cases"] = [{"id": f"c{i}", "baseline": [{"ok": ok}], "candidate": [{"ok": ok}]}
+                             for i, ok in enumerate(passes)]
+            text = run(json.dumps(data), "--lang", "en").stdout
+            return [line for line in text.splitlines() if "observed reach" in line]
+
+        self.assertIn("counts 1 of 10 case(s)", reach_line([True] + [False] * 9)[0])
+        self.assertEqual(reach_line([False, False]), [])  # Nothing passed: there is no base.
 
     def test_repeats_require_every_attempt_for_coverage(self):
         result = score(sample("retrieval"))
@@ -60,11 +73,13 @@ class Outcomes(unittest.TestCase):
         pair = score(data)["comparison"]
         self.assertEqual(pair["delta_pp"], 0)
         self.assertIsNone(pair["observed_coverage"])
+        self.assertNotIn("observed reach", run(json.dumps(data), "--lang", "en").stdout)
         self.assertEqual(pair["losses"][0]["checks"][0]["check"], "new_records")
 
     def test_missing_evidence_does_not_erase_a_failure(self):
         result = score(sample("image"))
         self.assertIsNone(result["comparison"])
+        self.assertNotIn("observed reach", run(json.dumps(sample("image")), "--lang", "en").stdout)
         arm = result["totals"]["baseline"]
         self.assertEqual(arm["fail"], 1)
         self.assertEqual(arm["pass_pct"], 0)
