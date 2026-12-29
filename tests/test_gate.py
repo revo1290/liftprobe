@@ -102,6 +102,26 @@ class Gate(Repository):
         self.assertEqual(self.judged()["protected"], [])
         self.assertEqual(self.judged("--base", "HEAD~1")["protected"], ["tests/test_price.py"])
 
+    def test_base_without_the_contract_fails_before_running_anything(self):
+        (self.root / ".liftprobe/contract.json").unlink()
+        self.commit()
+        marker = f'"{sys.executable}" -c "open(\'ran\', \'w\')"'
+        write(self.root, ".liftprobe/contract.json",
+              {"requirements": [{"id": "branch", "text": "From the branch", "run": marker}]})
+        for committed in (False, True):
+            if committed:
+                self.commit()
+            result = self.gate("--base", "HEAD~1" if committed else "HEAD")
+            self.assertEqual(result.returncode, 2, result.stdout)
+            self.assertIn(".liftprobe/contract.json is not in", result.stderr)
+            self.assertFalse((self.root / "ran").exists())
+
+    def test_an_empty_base_is_an_unknown_revision(self):
+        self.solve()
+        result = self.gate("--base", "")
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertIn("Unknown git revision", result.stderr)
+
     def test_work_already_uncommitted_is_left_alone_unless_touched(self):
         write(self.root, "notes.txt", "my draft\n")
         write(self.root, "tests/test_price.py", "my edit\n")

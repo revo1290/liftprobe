@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Gate
+- `gate.py --base` now exits 2 and runs nothing when the base commit has no contract. Before, it ran the contract in the branch and could pass. In CI, merge the contract into the base branch first.
+- An empty `--base` value is an unknown revision. Before, it was ignored.
+
 Project
 - Added a code of conduct, a security policy, issue forms and a pull request template. Expanded the contributing guide.
 - The READMEs list requirements and all guides. The CI guide now covers `gate.py`.

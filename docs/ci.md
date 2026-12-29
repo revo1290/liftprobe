@@ -41,9 +41,9 @@ Files that setup steps create or rewrite under a `protect` path count as changes
 | --- | --- |
 | 0 | Every `run` requirement passed and nothing unwanted changed. `manual` requirements are still unchecked. |
 | 1 | A requirement failed, or a file or the contract changed that should not have |
-| 2 | Invalid contract, no contract, or unknown revision |
+| 2 | Invalid contract, no contract in the base, or unknown revision |
 
-If the base has no contract but the branch does, that alone does not fail the job: the gate prints a warning, runs the branch's commands and judges by them. See also the [security policy](../SECURITY.md#using-the-gate-in-ci).
+If the base has no contract, the gate exits 2 without running any command, even when the branch has one. So the pull request that first adds the contract fails this check: merge it before adding the workflow. See also the [security policy](../SECURITY.md#using-the-gate-in-ci).
 
 ## Compare A and B results
 

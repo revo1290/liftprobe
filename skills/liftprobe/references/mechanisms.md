@@ -48,7 +48,7 @@ Its commands run with your permissions. Do not run a contract you have not read.
 
 ## Make it run by itself
 
-**CI**, for any agent. The contract is read from the base commit, so editing it in the branch does not weaken it. The branch can still edit the workflow and the script, so run the script from the base and have a person review workflow changes. A contract used here judges every pull request: keep only requirements that always hold, and leave out `allow`.
+**CI**, for any agent. The contract is read from the base commit, so editing it in the branch does not weaken it, and the gate fails if the base has none. The branch can still edit the workflow and the script, so run the script from the base and have a person review workflow changes. A contract used here judges every pull request: keep only requirements that always hold, and leave out `allow`.
 
 ```sh
 base=$(mktemp -d)
