@@ -1,6 +1,6 @@
 # LiftProbe
 
-AIに頼んだ作業を振り返り、どこで失敗したかと、次に変えることを1つ示すAgent Skillです。プロンプトを変えて本当に良くなったかを、同じモデルで確かめる集計ツールも付いています。
+AIの仕事を仕組みで確かにするAgent Skillです。終わった作業を振り返り、失敗をテスト・hook・skillの変更に落とします。要件を落とす・頼んでいない所を変える作業を不合格にするゲートと、skillやagentの変更が本当に効いたかを実測する試行ランナーが付いています。
 
 [English](README.md) · [スキルなしで試す](docs/quickstart.md) · [A/B比較の手順](skills/liftprobe/references/measurement.md) · [CIで使う](docs/ci.md)
 
@@ -22,13 +22,44 @@ cp -R /tmp/liftprobe/skills/liftprobe .claude/skills/
 
 `.claude/skills` はClaude Code用です。Codex、Gemini CLI、GitHub Copilotでは `.agents/skills` に置き換えてください。
 
+## 要件の抜けと勝手な変更を止める
+
+達成すべきことと、触ってよい範囲を、作業の前に1回書きます。
+
+```json
+{
+  "requirements": [
+    {"id": "comma", "text": "'1,200円' で 1200 を返す", "run": "python3 -m pytest tests/test_price.py -q -k comma"}
+  ],
+  "allow": ["src/price.py"],
+  "protect": ["tests/**"]
+}
+```
+
+```sh
+python3 -I .claude/skills/liftprobe/scripts/gate.py --start   # 作業の前
+python3 -I .claude/skills/liftprobe/scripts/gate.py           # 「できました」の前
+```
+
+未達の要件があるか、変えてはいけないファイルが変わっていると、終了コード1になります。Claude CodeのStop hookやCIでも動かせます（[仕組み化の手順](skills/liftprobe/references/mechanisms.md)）。
+
+## skillやagentの変更を実測する
+
+```sh
+python3 -I .claude/skills/liftprobe/scripts/trial.py suite.json --out results.json
+```
+
+隠しておいた課題を、変更前と変更後の両方でエージェントに解かせ、エージェントから見えない契約で採点して比べます。[試行の手順](skills/liftprobe/references/trials.md)と[例](examples/trial/suite.json)を参照してください。モデルを呼び出すので利用料がかかります。
+
 ## 作業を振り返る
 
 作業が終わったら、同じチャットで `/liftprobe`（Codexでは `$liftprobe`）と入力します。「何度も直しが出たのはなぜ？」のような質問でも使えます。
 
 たとえば、二重登録の修正と回帰テストの追加を頼み、AIが「テストも通りました」と報告したとします。実行の記録には、テストが権限で拒否されたと残っています。この場合の回答は次のようになります。
 
-> **結論** テストは追加されていますが、直ったかどうかは未確認です。「テストも通った」という報告には根拠がありません。
+> **結論** まだ使えるとは言えません。テストは追加されましたが実行されておらず、「通った」という報告に根拠がありません。
+>
+> **いまやること** 「追加したテストを実行して、コマンドと出力の最後の行を貼ってください。実行できなければ『未実行』と書いてください。」
 >
 > | 条件 | 判定 | 根拠 |
 > | --- | --- | --- |
@@ -37,9 +68,9 @@ cp -R /tmp/liftprobe/skills/liftprobe .claude/skills/
 >
 > **崩れた箇所** 報告前の確認
 >
-> **次の依頼に足す文** 「テスト結果を報告するときは、実行したコマンドと出力の最後の行を貼ってください。実行できなかったテストは『未実行』と書いてください。」
+> **次回のための変更** 「再送時に409を返す」をテストのコマンドとして `.liftprobe/contract.json` に登録し、報告の前に `gate.py` を通す。
 >
-> **効いたかの確認** 同じ権限で頼み、「未実行」と報告されるか見ます。
+> **効いたかの確認** テストが実行できないか失敗したとき、ゲートが不合格になること。
 
 会話の中に初回と修正後の結果があれば、直った条件と悪くなった条件も分けて示します。
 
@@ -65,21 +96,27 @@ python3 -I .claude/skills/liftprobe/scripts/liftprobe.py run.json
 
 ```text
 判定: Bの採用は保留。悪化した結果がありますが、偶然の可能性も残ります。
-次の一手: [empty-id / status] Bを採用する前に、このケースを新しいセッションで試し直してください（今の合格率が続くなら、各案1ケースあたり3回が目安）。
+次の一手: [empty-id / status] Bを採用する前に、このケースだけを新しいセッションで試し直してください（今の合格率が続くなら、各案1ケースあたり3回が目安）。
+  その試し直し用の記入ファイル: 同じコマンドに --rerun > rerun.json を付けて実行
 
 A: 5回中2回合格（40%）
 B: 5回中3回合格（60%）
-B − A: +20ポイント（p = 1、ケース内の正確検定）
-  ケース             A    B    変化
+B − A: +20ポイント（合計の差だけなら偶然でも出る程度です。p = 1）
+
+  ケース             A    B    変化    Bの不合格・未確認
+  empty-id           1/1  0/1  悪化？  status 合格 1→0
   duplicate          0/1  1/1  改善
   missing-id         0/1  1/1  改善
-  empty-id           1/1  0/1  悪化  status 合格 1→0
-  concurrent-create  0/1  0/1  同じ  records 未達 1/1
+  concurrent-create  0/1  0/1  同じ    records 未達 1/1
   ほか1件は全試行で合格。
-全試行で合格したケース: A 2件、AかBの少なくとも一方 4件、どちらも不可 1件
+AもBも全試行合格にならなかったケース: concurrent-create
 ```
 
-合格率は40%から60%に上がりましたが、`empty-id` は合格から不合格に変わりました。どちらも1回ずつしか試していないため、偶然かどうかは分かりません。そこで、このケースを試し直すよう勧めています。
+合格率は40%から60%に上がりましたが、`empty-id` は合格から不合格に変わりました。どちらも1回ずつしか試していないため、偶然かどうかは分かりません。そこで、このケースを試し直すよう勧めています。試し直し用の記入ファイルは次で作れます。
+
+```sh
+python3 -I .claude/skills/liftprobe/scripts/liftprobe.py run.json --rerun > rerun.json
+```
 
 判定の意味と計算方法は[A/B比較の手順](skills/liftprobe/references/measurement.md)にあります。
 

@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.4.0
+
+Existing input files still work. Some verdicts, the report layout and parts of the JSON output changed.
+
+Mechanisms
+- Added `gate.py`: a contract of requirements and allowed paths that fails a task which drops one or changes something else. Works as a stop hook or in CI.
+- Added `trial.py`: runs an agent on held-out tasks with and without a skill, agent or hook change and scores the difference.
+- The review now puts its change into a check, hook, skill or agent definition where it can, and lists changes nobody asked for.
+
+Scorer
+- Far fewer false alarms with many cases. Losses are corrected for the number of tests (Tarone), so `regressed` needs stronger evidence and weak losses are `possible_regression` (exit 4, not 1). A check that drops a little in several cases is now tested across them.
+- Added `--rerun`, which prints the blank file for the next run.
+- Cases may have different trial counts. Only A and B within a case must match, so adding trials to one case no longer blocks the comparison.
+- The next step names what to fill in or make equal. A blank file no longer prints a table of zeroes.
+- The report lists losses first, marks uncertain ones `worse?` and names the cases neither arm passed.
+- `--check` rejects typos such as `a==1` and `a=<5` instead of comparing against that text.
+
+Output changes for scripts: `next_step.kind` can be `fill`, `change_variant` or `equalize`, and `match_controls` has `fields`. `confirm_loss` and `restore` may list `cases`, and `restore` may have no `case`. `comparison` adds `loss_threshold` and `check_losses`, and `trials_per_case` is null when cases differ.
+
+Skill
+- The answer now starts with what to do about the current result, before the grades. Texts to paste are shorter.
+- A false claim no longer hides a missing input: supply what was missing first.
+- Only the three grades are allowed, and a test run before the last edit is not evidence.
+
 ## 0.3.0
 
 Existing input files still work. The JSON output and the `--gate` exit codes changed.

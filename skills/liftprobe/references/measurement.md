@@ -5,7 +5,7 @@
 1. Choose tasks that resemble real use, including one that already works.
 2. Write the checks before seeing any result.
 3. Change one thing. Keep the model version, tools, settings and budget the same.
-4. Decide the number of trials. Use at least 3 per case and arm, or 4 if there is only one case. With fewer, even a complete flip can be chance.
+4. Decide the number of trials. Use at least 3 per case and arm, or 4 if there is only one case. With fewer, even a complete flip can be chance. The more cases and checks there are, the more trials one flip needs to stand out: about 5 for a dozen, 6 for a few dozen.
 5. Start each trial in a new session, alternate which arm goes first, and record every trial, including failures and timeouts.
 
 Have subjective checks judged by someone who cannot see which arm they are reading.
@@ -65,18 +65,26 @@ A trial passes when all its checks pass. One failed check fails the trial even i
 | `promising` | More passes, no loss, but chance could explain it | 0 |
 | `no_difference` | No gain and no loss seen. Not proof that they are equal. | 0 |
 | `regressed` | A loss with p ≤ 0.05 in a case, a check or overall | 1 |
-| `possible_regression` | A loss that chance could explain. Rerun it. | 4 |
+| `possible_regression` | A loss that chance could explain. Run it again with `--rerun`. | 4 |
 | `incomplete` | No loss seen, but observations are missing | 3 |
 | no comparison | Model, environment, budget or trial count differ or are unknown | 3 |
 
 Invalid input exits 2. A loss is reported even when the total improved.
 
-**p-values.** The overall value is two-sided and shuffles A and B within each case, so an easy case cannot stand in for a hard one. Above 1,500 trials per arm it uses a normal approximation. Losses are screened with a one-sided exact test per case and per check. That screen is not corrected for the number of cases, so with many cases expect an occasional false alarm. All of this assumes independent trials.
+**p-values.** The overall value is two-sided and shuffles A and B within each case, so an easy case cannot stand in for a hard one. Above 1,500 trials per arm it uses a normal approximation. All of this assumes independent trials.
 
-**Trial estimates.** The suggested number is the smallest multiple of the current count that would settle the question if the pass rates stayed the same. If you add trials after seeing the results, p-values look better than they are. Run the larger number fresh.
+**Losses.** Each case and check is screened with a one-sided exact test, and each check that moved in several cases is also tested across them, so small drops can add up. Testing many things finds a "loss" by luck, so the level of 0.05 is divided by the number of tests that could reach it (Tarone's correction). The level used is `loss_threshold` in the JSON. A loss above it is `possible_regression`. The screen and the overall test are corrected separately, so an unchanged prompt can still be flagged `regressed` somewhat more often than 1 time in 20.
+
+**Confirming.** `--rerun` prints a blank file for the next run, with the same setup and checks. For a possible loss it contains only the cases and checks that got worse, so fewer tests share the level. Fill it with fresh trials and score it on its own.
+
+```sh
+python3 -I scripts/liftprobe.py run.json --rerun > rerun.json
+```
+
+**Trial estimates.** The suggested number is the smallest multiple of the current count that would settle the question if the pass rates stayed the same. If you add trials after seeing the results, p-values look better than they are. Run the larger number fresh. A and B need the same count within a case. Cases may differ, and a case with more trials weighs more in the total.
 
 **Missing observations.** The difference becomes a range. A loss is reported only if it holds for every possible value of the missing results.
 
-**Coverage.** "A 2, either 4" means that at least one arm passed 4 cases on every trial, and A already passed 2 of them. No single prompt is known to pass all 4, and this is not a limit of the model.
+**Coverage.** The report names the cases that neither arm passed on every trial. In the JSON, `observed_coverage` `{"baseline": 2, "either": 4}` means that at least one arm passed 4 cases on every trial, and A already passed 2 of them. No single prompt is known to pass all 4, and this is not a limit of the model.
 
 A model name ending in `latest` counts as unknown because the version can change. The scorer cannot check that the setup you entered is true. Confirm a gain on cases you did not use while writing the change.
