@@ -30,13 +30,13 @@ A temporary copy is not a sandbox, so use a container for code you do not trust.
 
 `gate.py --base` reads the contract from the base commit, but the commands run against the code of the branch under test. Run the script from the base too, as in [Use in CI](docs/ci.md#check-requirements-and-scope). Keep secrets and write permissions out of a job that runs on pull requests from people you do not trust.
 
-If the base commit has no contract, the gate uses the one in the branch, prints a warning and runs its commands. Commit the contract to the base branch before relying on it.
+If the base commit has no contract, the gate fails without running any command.
 
 ## What counts as a vulnerability
 
 Please report, for example:
 
-- a way for files in the branch under test to change which contract `gate.py --base` reads, when the base commit already has one
+- a way for files in the branch under test to change which contract `gate.py --base` reads
 - a change to a protected path that the gate does not report, outside the limits below
 - `gate.py` or `trial.py` running a command, other than git, that does not come from the contract or suite
 

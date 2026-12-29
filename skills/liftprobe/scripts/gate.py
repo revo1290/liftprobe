@@ -35,6 +35,8 @@ TEXT = {
                     "Commit it or run --start before the next task.",
                     "契約が開始時点のコミットにないため、作業中に書かれた可能性があります。"
                     "次は作業前にコミットするか--startを実行してください。"),
+    "not_in_base": ("{name} is not in {base}, so the branch could have written it. Commit it to the base first.",
+                    "{name} が {base} にありません。ブランチ側で書けるため判定しません。先にbaseへコミットしてください。"),
     "tampered": ("The contract changed since the task began (if you changed it, run --start again)",
                  "作業開始後に契約が変わっています（自分で変えた場合は--startをやり直してください）"),
     "ended": ("Removed the record of the start.", "開始時点の記録を消しました。"),
@@ -236,7 +238,8 @@ def judge(root, contract, changed, env=None, contract_path=CONTRACT):
 
 def check(root, contract_path=CONTRACT, base=None):
     """Judge the working tree against the contract as it stood when the task began."""
-    state = None if base else read_state(root)
+    named = base  # Given with --base. Even an empty name must not fall back to the working tree.
+    state = read_state(root) if named is None else None
     current = None
     if (root / contract_path).is_file():
         try:
@@ -249,9 +252,9 @@ def check(root, contract_path=CONTRACT, base=None):
         base, dirty, contract = state["base"], state["dirty"], state["contract"]
         tampered = current != contract
     else:
-        head = revision(root, base or "HEAD")
-        if base and not head:
-            raise Invalid(t("base", name=liftprobe.shown(base)))
+        head = revision(root, "HEAD" if named is None else named)
+        if named is not None and not head:
+            raise Invalid(t("base", name=liftprobe.shown(named)))
         base, dirty, contract = head, {}, current
         committed = subprocess.run(["git", "-C", str(root), "show", f"{base}:{contract_path}"],
                                    capture_output=True) if base else None
@@ -261,6 +264,8 @@ def check(root, contract_path=CONTRACT, base=None):
             except ValueError:
                 raise Invalid(t("no_contract", name=contract_path)) from None
             tampered = current != contract
+        elif named is not None:
+            raise Invalid(t("not_in_base", name=contract_path, base=liftprobe.shown(named)))
         elif contract is not None:
             warnings.append(t("uncommitted"))
     if contract is None:
@@ -330,7 +335,8 @@ def main():
     parser.add_argument("--init", action="store_true", help="print a blank contract")
     parser.add_argument("--start", action="store_true", help="record the state before the task begins")
     parser.add_argument("--end", action="store_true", help="forget the recorded start when the task is over")
-    parser.add_argument("--base", metavar="REV", help="compare with this commit, for CI")
+    parser.add_argument("--base", metavar="REV",
+                        help="compare with this commit, which must hold the contract, for CI")
     parser.add_argument("--hook", action="store_true", help="act as an agent's stop hook")
     parser.add_argument("--json", action="store_true", help="print structured results")
     parser.add_argument("--lang", choices=("auto", "en", "ja"), default="auto")
