@@ -18,6 +18,7 @@ def run(raw, *args):
     return subprocess.run(
         [sys.executable, "-I", str(CLI), "-", *args],
         input=raw, capture_output=True, text=True, encoding="utf-8", timeout=10,
+        env={**os.environ, "LC_ALL": "C.UTF-8"},
     )
 
 
@@ -47,7 +48,8 @@ class Outcomes(unittest.TestCase):
         self.assertEqual(pair["trials_per_case"], 2)
         self.assertEqual(pair["all_pass"]["baseline_only"], ["cancel"])
         self.assertEqual(pair["all_pass"]["candidate_only"], ["renew"])
-        self.assertEqual(pair["check_regressions"][0]["check"], "latency_ms")
+        self.assertEqual(pair["losses"][0]["checks"],
+                         [{"check": "latency_ms", "baseline": 2, "candidate": 1}])
 
     def test_an_improved_check_can_mask_a_new_defect(self):
         data = sample()
@@ -58,30 +60,44 @@ class Outcomes(unittest.TestCase):
         pair = score(data)["comparison"]
         self.assertEqual(pair["delta_pp"], 0)
         self.assertIsNone(pair["observed_coverage"])
-        self.assertEqual(pair["check_regressions"][0]["check"], "new_records")
+        self.assertEqual(pair["losses"][0]["checks"][0]["check"], "new_records")
 
     def test_missing_evidence_does_not_erase_a_failure(self):
         result = score(sample("image"))
         self.assertIsNone(result["comparison"])
         arm = result["totals"]["baseline"]
         self.assertEqual(arm["fail"], 1)
-        self.assertIsNone(arm["pass_pct"])
+        self.assertEqual(arm["pass_pct"], 0)
         self.assertEqual(arm["checks"], {"pass": 1, "fail": 1, "unknown": 1})
+        self.assertEqual(result["next_step"]["check"], "label")
 
     def test_unknown_is_not_a_failure(self):
         data = sample()
         data["cases"][0]["baseline"][0]["status"] = None
         result = score(data)
-        self.assertEqual(result["totals"]["baseline"]["unknown"], 1)
-        self.assertIsNone(result["comparison"])
-        self.assertIn("missing_evidence", result["blockers"])
+        arm = result["totals"]["baseline"]
+        self.assertEqual((arm["unknown"], arm["pass_pct"], arm["pass_pct_range"]), (1, None, [20, 40]))
+        pair = result["comparison"]
+        self.assertIsNone(pair["delta_pp"])
+        self.assertEqual(pair["delta_pp_range"], [20, 40])
+        self.assertEqual(pair["undecided"], ["create"])
+        self.assertIsNone(pair["observed_coverage"])
 
-    def test_unknown_in_failed_trial_also_blocks_difference(self):
+    def test_omitted_observation_is_unknown(self):
         data = sample()
-        data["cases"][1]["baseline"][0]["status"] = None
-        result = score(data)
-        self.assertIsNone(result["comparison"])
-        self.assertEqual(result["totals"]["baseline"]["missing_checks"], 1)
+        explicit = sample()
+        del data["cases"][0]["baseline"][0]["status"]
+        explicit["cases"][0]["baseline"][0]["status"] = None
+        self.assertEqual(score(data), score(explicit))
+
+    def test_a_failed_trial_stays_settled_when_another_check_is_missing(self):
+        data = sample()
+        data["cases"] = data["cases"][1:3]
+        data["cases"][0]["baseline"][0]["status"] = None
+        pair = score(data)["comparison"]
+        self.assertEqual(pair["delta_pp"], 100)
+        # A check-level loss could still hide behind the gap.
+        self.assertEqual(pair["verdict"], "incomplete")
 
     def test_different_models_give_separate_counts(self):
         result = score(sample("unmatched"))
@@ -138,9 +154,114 @@ class Outcomes(unittest.TestCase):
     def test_human_output_from_file_warns_on_exploratory_data(self):
         result = subprocess.run([sys.executable, "-I", str(CLI), str(ROOT / "examples/api.json")],
                                 text=True, capture_output=True, timeout=10, check=True)
-        self.assertIn("Exploratory", result.stdout)
+        self.assertIn("could be chance", result.stdout)
         self.assertIn("empty-id", result.stdout)
-        self.assertIn("+20 pp", result.stdout)
+        self.assertIn("+20 points", result.stdout)
+
+    def test_rounding_and_tolerance(self):
+        for check, value, expected in (
+                ({"equals": 0.3}, 0.1 + 0.2, "pass"), ({"max": 0.3}, 0.1 + 0.2, "pass"),
+                ({"equals": 0.3}, 0.3001, "fail"), ({"equals": 10**17}, 10**17 + 1, "fail"),
+                ({"equals": 100, "tolerance": 2}, 102, "pass"),
+                ({"equals": 100, "tolerance": 2}, 102.1, "fail"),
+                ({"min": 1, "max": 5}, 5, "pass"), ({"min": 1, "max": 5}, 6, "fail"),
+                (201, 201, "pass"), ("ok", "OK", "fail")):
+            with self.subTest(check=check, value=value):
+                data = {"baseline": {}, "checks": {"x": check},
+                        "cases": [{"id": "a", "baseline": [{"x": value}]}]}
+                self.assertEqual(score(data)["totals"]["baseline"][expected], 1)
+
+    def test_type_mismatch_is_flagged_without_its_value(self):
+        data = sample()
+        data["cases"][0]["baseline"][0]["status"] = "201"
+        self.assertEqual(len(score(data)["warnings"]), 1)
+        output = run(json.dumps(data)).stdout
+        self.assertIn("cases[1] create > baseline #1 > status", output)
+        self.assertNotIn('"201"', output)
+
+    def test_shared_setup_and_checks_equal_the_long_form(self):
+        data = sample("retrieval")
+        short = {"setup": {k: v for k, v in data["baseline"].items() if k != "variant"},
+                 "checks": data["cases"][0]["checks"],
+                 "baseline": {"variant": data["baseline"]["variant"]},
+                 "candidate": {"variant": data["candidate"]["variant"]},
+                 "cases": [{k: v for k, v in case.items() if k != "checks"} for case in data["cases"]]}
+        self.assertEqual(score(short), score(data))
+
+
+def repeated(before, after, trials, cases=1):
+    """Build an A/B file with the given number of passes per case."""
+    return {"setup": {"model": "m@1", "environment": "e", "budget": "b"},
+            "baseline": {"variant": "a"}, "candidate": {"variant": "b"},
+            "checks": {"ok": True},
+            "cases": [{"id": f"c{i}", "baseline": [{"ok": n < before} for n in range(trials)],
+                       "candidate": [{"ok": n < after} for n in range(trials)]}
+                      for i in range(cases)]}
+
+
+class Verdicts(unittest.TestCase):
+    def test_verdicts(self):
+        for args, verdict, p in (
+                ((10, 9, 10), "possible_regression", 1), ((3, 0, 3), "regressed", 0.1),
+                ((1, 0, 1), "possible_regression", 1), ((5, 6, 10), "promising", 1),
+                ((0, 1, 1, 6), "improved", 0.0312), ((0, 1, 1, 5), "promising", 0.0625),
+                ((2, 2, 3), "no_difference", 1), ((8, 6, 10, 12), "regressed", 0.0015)):
+            with self.subTest(args=args):
+                pair = score(repeated(*args))["comparison"]
+                self.assertEqual(pair["verdict"], verdict)
+                self.assertAlmostEqual(pair["p_value"], p, places=3)
+
+    def test_suggested_repeat_count_settles_the_same_rates(self):
+        for before, after, trials in ((1, 0, 1), (10, 9, 10), (2, 1, 2)):
+            step = score(repeated(before, after, trials))["next_step"]
+            self.assertEqual(step["kind"], "confirm_loss")
+            factor = step["trials"] // trials
+            again = repeated(before * factor, after * factor, step["trials"])
+            self.assertEqual(score(again)["comparison"]["verdict"], "regressed")
+
+    def test_worst_loss_and_most_frequent_failure_come_first(self):
+        data = repeated(3, 2, 3, cases=2)
+        data["cases"][1]["candidate"] = [{"ok": False}] * 3
+        self.assertEqual(score(data)["next_step"], {"kind": "restore", "case": "c1", "check": "ok"})
+        single = repeated(2, 2, 3, cases=2)
+        del single["candidate"]
+        for case in single["cases"]:
+            del case["candidate"]
+        self.assertEqual(score(single)["next_step"]["kind"], "stabilize")
+        single["cases"][1]["baseline"] = [{"ok": False}] * 3
+        step = score(single)["next_step"]
+        self.assertEqual((step["kind"], step["case"]), ("repair", "c1"))
+
+
+class Template(unittest.TestCase):
+    def init(self, *args):
+        return subprocess.run([sys.executable, "-I", str(CLI), *args], capture_output=True,
+                              text=True, encoding="utf-8", timeout=10)
+
+    def test_templates_are_valid_and_claim_nothing(self):
+        for kind in ("single", "ab", "session"):
+            output = self.init("--init", kind, "--check", "status=201", "--check", "ms<=500",
+                               "--check", "tone~Polite", "--lang", "ja")
+            self.assertEqual(output.returncode, 0, output.stderr)
+            data = json.loads(output.stdout)
+            self.assertEqual(data["checks"], {"status": {"equals": 201}, "ms": {"max": 500},
+                                              "tone": {"review": "Polite"}})
+            result = run(output.stdout, "--gate")
+            self.assertEqual(result.returncode, 3)
+
+    def test_template_cases_and_trials(self):
+        output = self.init("--init", "ab", "--case", "x", "--case", "y", "--trials", "2")
+        cases = json.loads(output.stdout)["cases"]
+        self.assertEqual([case["id"] for case in cases], ["x", "y"])
+        self.assertEqual(len(cases[0]["candidate"]), 2)
+
+    def test_bad_options(self):
+        for args in ([], ["--init", "ab", "file.json"], ["--init", "ab", "--check", "status"],
+                     ["--init", "ab", "--check", "ms<=fast"], ["--init", "ab", "--trials", "0"],
+                     ["--init", "session", "--trials", "2"], ["x.json", "--case", "a"], ["missing.json"]):
+            output = self.init(*args)
+            self.assertEqual(output.returncode, 2, args)
+            self.assertNotIn("Traceback", output.stderr)
 
 
 class InvalidInput(unittest.TestCase):
@@ -157,7 +278,7 @@ class InvalidInput(unittest.TestCase):
         self.invalid(ambiguous)
 
     def test_reject_empty_sets_or_unmatched_keys(self):
-        for value in ([], None, [{}], [{"status": 201}], [{"status": 201, "records": 1, "x": 0}]):
+        for value in ([], None, [None], [{"status": 201, "records": 1, "x": 0}]):
             data = sample()
             data["cases"][0]["baseline"] = value
             self.invalid(json.dumps(data))
@@ -172,7 +293,8 @@ class InvalidInput(unittest.TestCase):
             self.invalid(json.dumps(data))
 
     def test_reject_unsupported_checks_even_if_value_missing(self):
-        for spec in ({"shell": "date"}, {"min": True}, {"max": 1, "min": 0}, {"equals": None}):
+        for spec in ({"shell": "date"}, {"min": True}, {"max": 0, "min": 1}, {"equals": None},
+                     {"equals": 1, "max": 2}, {"equals": "a", "tolerance": 1}, {}, None, []):
             data = sample()
             data["cases"][0]["checks"]["status"] = spec
             data["cases"][0]["baseline"][0]["status"] = None
@@ -186,10 +308,27 @@ class InvalidInput(unittest.TestCase):
             self.invalid(json.dumps(data))
 
     def test_invalid_threshold_inputs(self):
-        for value in ("100", False, [], 1e1000):
+        for value in ("100", False, [], 1e1000, 10**400):
             data = sample("image")
             data["cases"][0]["baseline"][0]["width_px"] = value
             self.invalid(json.dumps(data))
+
+    def test_errors_name_the_place_and_the_fix(self):
+        data = sample()
+        data["cases"][3]["checks"]["status"] = {"equal": 400}
+        data["cases"][0]["candidate"][0]["recods"] = "private value"
+        error = run(json.dumps(data)).stderr
+        self.assertIn("cases[4] empty-id > checks > status: unknown field: equal (did you mean equals?)", error)
+        self.assertIn("cases[1] create > candidate #1: unknown field: recods", error)
+        self.assertNotIn("private value", error)
+        self.assertIn("equals の間違い？", run(json.dumps(data), "--lang", "ja").stderr)
+
+    def test_windows_encodings(self):
+        raw = json.dumps(sample("session"))
+        for encoding in ("utf-8-sig", "utf-16"):
+            result = subprocess.run([sys.executable, "-I", str(CLI), "-"], input=raw.encode(encoding),
+                                    capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":

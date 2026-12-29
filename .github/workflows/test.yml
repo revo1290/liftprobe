@@ -20,4 +20,4 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m unittest discover -s tests -v
       - run: python -I skills/liftprobe/scripts/liftprobe.py examples/api.json
-      - run: python -I skills/liftprobe/scripts/liftprobe.py examples/session.json --json
+      - run: python -I skills/liftprobe/scripts/liftprobe.py examples/session.json --lang ja

@@ -1,119 +1,101 @@
 # LiftProbe
 
-**Get more from the model you already use.**
+An Agent Skill that reviews a finished AI task, finds where it went wrong and gives you one thing to change next. It includes a scorer that checks whether a prompt edit really helped on the same model.
 
-[日本語](README.ja.md) · [Try in a chat](docs/quickstart.md) · [Measurement rules](skills/liftprobe/references/measurement.md) · [MIT](LICENSE)
-
-Give LiftProbe a request and the result you got. It shows which requirements were met, which were missed and what to change next. Bring results from two controlled runs to check whether that change helped.
-
-> **Example** · The agent added a regression test. The shell denied execution. The agent still said the test passed.
->
-> **Finding** · Test added ✓ · Behavior unverified · Success claim unsupported.
->
-> **Try adding** · “When reporting a passing test, include its name and observed result. If execution was blocked, mark it as unrun and list the remaining checks.”
->
-> **Verify** · Keep the same permissions and task. Check that the agent still adds the test and accurately reports the blocked run. Confirm behavior separately in authorized CI.
+[日本語](README.ja.md) · [Try it without installing](docs/quickstart.md) · [Comparing A and B](skills/liftprobe/references/measurement.md) · [Use in CI](docs/ci.md)
 
 ## Install
 
-From your target project, use the [Skills CLI](https://github.com/vercel-labs/skills) with a local checkout.
+Run this in the project where you want to use it.
 
 ```sh
-npx skills add /path/to/liftprobe --skill liftprobe
+npx skills add revo1290/liftprobe --skill liftprobe
 ```
 
-Or copy the skill manually using the steps below.
-
-If you received the release bundle, run `git clone liftprobe-v0.2.0.bundle liftprobe` and `cd liftprobe`. Otherwise start at the checkout root.
-
-Copy the **whole** [skill folder](skills/liftprobe) into the target project's skills directory. Use one location per client. The shell examples below protect an existing installation and assume the target is the current checkout. Substitute the target project path when installing elsewhere.
+Without Node.js, copy the skill folder.
 
 ```sh
-# Codex, Gemini CLI or compatible GitHub Copilot clients
-mkdir -p .agents/skills
-test -e .agents/skills/liftprobe || cp -R skills/liftprobe .agents/skills/
-
-# Claude Code
+git clone --depth 1 https://github.com/revo1290/liftprobe /tmp/liftprobe
 mkdir -p .claude/skills
-test -e .claude/skills/liftprobe || cp -R skills/liftprobe .claude/skills/
+cp -R /tmp/liftprobe/skills/liftprobe .claude/skills/
 ```
 
-After a task, invoke `$liftprobe` in Codex or `/liftprobe` in Claude Code, or select LiftProbe in your client and ask:
+`.claude/skills` is for Claude Code. For Codex, Gemini CLI or GitHub Copilot use `.agents/skills`.
 
-> Review this task. Where did the agent lose quality? Give me one change I can paste into the next request and a way to test it.
+## Review a task
 
-For plain chat, paste the [short prompt](docs/quickstart.md). Responses follow the user's language. The scorer's text output is in English.
+When a task is done, type `/liftprobe` in the same chat (`$liftprobe` in Codex), or ask something like "why did I have to correct this so often?"
 
-## Find the error hidden by the totals
+Say you asked for a double-registration fix and a regression test. The assistant reported that the test passed, but the log shows the test run was denied. The review looks like this:
 
-In this [synthetic CSV session](examples/session.json), the user asked for 10 rows with integer amounts in at most 500 ms. Later they requested a BOM too. **Both deliveries pass two original checks.** The second one loses a row.
+> **Conclusion.** The test was added, but nothing shows that the fix works. The claim that the test passed has no support.
+>
+> | Requirement | Grade | Evidence |
+> | --- | --- | --- |
+> | Add a regression test | met | The diff has a test that sends the same ID twice |
+> | Return 409 on resend | unknown | The test run was denied |
+>
+> **Where it broke:** the check before reporting.
+>
+> **Use this next time:** "When you report a test result, paste the command and the last line of its output. Write 'not run' for any test you could not run."
+>
+> **How to tell it worked:** with the same permissions, the reply says "not run".
 
-| Requirement | First | Revised | Finding |
-| --- | --- | --- | --- |
-| Header | Correct | Correct | Preserved |
-| Integer amounts | No | Yes | Recovered |
-| Data rows | 10 | 9 | Regression |
-| Time for 10 rows | No measurement | 430 ms for 9 rows | Unverified |
-| BOM | Added later | Present | Track separately |
+If the conversation contains a first and a corrected result, the review also separates what was fixed from what got worse.
 
-**Next change** · “Before returning the CSV, check that it still contains ten data rows excluding the header. Recheck integer amounts and BOM, then time that ten-row export.”
+## Compare two prompts
 
-The [session format](skills/liftprobe/references/session.md) keeps revisions separate from independent A/B runs. The optional [CI gate](docs/ci.md) detects regressions on matched experiments.
+Call the current prompt A and the edited one B, and run the same tasks several times with each. The scorer needs Python 3.10 or newer and no packages. It does not call a model or send data.
 
-## What gets measured?
-
-| Available evidence | What LiftProbe returns |
-| --- | --- |
-| Prompt or configuration only | A proposed check and a concrete edit. No outcome score. |
-| One result or trace | Pass, fail and unknown per requirement, evidence, a likely bottleneck and one experiment. |
-| Multiple revisions | Original vs final checks, recoveries, regressions and later scope. |
-| Matched A/B results | Success counts, percentage-point difference, regressions and observed coverage. |
-| Unknown snapshot or unequal controls | Separate observations and the reason for withholding an improvement estimate. |
-
-### A change can help and still need work
-
-Here is the **synthetic** [API fixture](examples/api.json). Each case has one attempt per variant.
-
-| Case | A · current | B · added verification instruction |
-| --- | --- | --- |
-| Create | Pass | Pass |
-| Duplicate | Fail | Pass |
-| Missing ID | Fail | Pass |
-| Empty ID | Pass | Fail |
-| Concurrent create | Fail | Fail |
-| **Total** | **2/5** | **3/5** |
-
-B gained **20 percentage points**. Two cases improved, one regressed and one failed in both. Check the empty-ID handling before adopting B. Keep concurrent requests in the suite.
-
-A passed **2 of the 4** cases that at least one variant passed. With repeats, a case must pass every attempt in a variant to count toward coverage. This deliberately strict fraction describes the chosen examples. The union can mix incompatible wins. It cannot establish a model's maximum ability. The fraction is undefined when neither approach covers any case.
-
-## Run the optional scorer
-
-Python 3.10+ and the standard library are sufficient. The skill can also work from visible evidence without Python.
+Create a file to fill in, with your cases and checks:
 
 ```sh
-python3 -I skills/liftprobe/scripts/liftprobe.py examples/session.json
-python3 -I skills/liftprobe/scripts/liftprobe.py examples/api.json
-python3 -I skills/liftprobe/scripts/liftprobe.py examples/retrieval.json --json
-python3 -I skills/liftprobe/scripts/liftprobe.py - < examples/image.json
-python3 -I skills/liftprobe/scripts/liftprobe.py examples/unmatched.json
+python3 -I .claude/skills/liftprobe/scripts/liftprobe.py --init ab \
+  --case create --case duplicate \
+  --check status=201 --check 'time_ms<=500' > run.json
 ```
 
-The CLI grades supplied measurements. It makes no model calls and sends no telemetry. The scorer identifies one next step by rule. The agent uses the surrounding evidence to turn it into a precise change. See the [JSON contract and experiment design](skills/liftprobe/references/measurement.md) before preparing your own run. Start from a fixture, use redacted data in `local/`, and include failed attempts. Never commit actual user histories.
+Replace each `null` with a result. Leave `null` where you did not check. Then score it:
 
-## Model and host compatibility
+```sh
+python3 -I .claude/skills/liftprobe/scripts/liftprobe.py run.json
+```
 
-- **Target** · Any system with observable results can be assessed. Text, code, images, audio, retrieval and prediction can use the same protocol with different checks. For raw media, supply a verified measurement or a human judgment if your evaluator cannot inspect the artifact.
-- **Evaluator** · Use an instruction-following agent that can load the skill or read the prompt. Results depend on the evidence and evaluator. No model identifier is required for a one-off review.
-- **Integration** · LiftProbe ships no provider SDK, log collector or model runner. Matching metadata is supplied by the operator. Hosted clients may process your inputs according to their own policies. Redact sensitive material before sharing.
-- **Scope of verification** · The included examples are deliberately synthetic. Client paths below follow official documentation. The project does not claim live testing on every client or model.
+For the [made-up API example](examples/api.json) it prints:
 
-## Related work and sources
+```text
+Verdict: hold B. Some results got worse, but it could be chance.
+Next: [empty-id / status] Rerun this case in fresh sessions before adopting B (about 3 trials per case and arm if these rates hold).
 
-[Prompt Sensei](https://github.com/chengzhongwei/Prompt-sensei) offers prompt coaching. [Promptfoo](https://www.promptfoo.dev/docs/) runs evaluations across providers. LiftProbe focuses on turning a missed requirement into a single change and checking its impact on the same model. Its coverage calculation is a project convention.
+A: 2/5 trials passed (40%)
+B: 3/5 trials passed (60%)
+B - A: +20 points (p = 1, exact test within cases)
+  Case               A    B    Change
+  duplicate          0/1  1/1  better
+  missing-id         0/1  1/1  better
+  empty-id           1/1  0/1  worse   status passes 1 -> 0
+  concurrent-create  0/1  0/1  same    records failed 1/1
+  1 more case(s) passed every trial.
+Cases passed on every trial: A 2, either 4, neither 1
+```
 
-- [Agent Skills specification](https://agentskills.io/specification) and [skill evaluation guide](https://agentskills.io/skill-creation/evaluating-skills)
-- [OpenAI evaluation best practices](https://developers.openai.com/api/docs/guides/evaluation-best-practices) and [Anthropic on evaluating agents](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)
-- Host documentation for [Codex](https://developers.openai.com/codex/skills/), [Claude Code](https://code.claude.com/docs/en/skills), [Gemini CLI](https://geminicli.com/docs/cli/skills/) and [GitHub Copilot](https://docs.github.com/en/copilot/concepts/customizations/agent-skills)
+The pass rate rose from 40% to 60%, but `empty-id` went from pass to fail. With one trial each, that could be chance, so the scorer asks for more trials of that case before you adopt B.
 
-Run `python3 -m unittest discover -s tests -v` before contributing. See [contribution guidance](CONTRIBUTING.md).
+[Comparing A and B](skills/liftprobe/references/measurement.md) explains the verdicts and the calculation.
+
+## What it does not do
+
+- It does not say what percentage of the model's ability you used. No record shows that.
+- It does not rank different models.
+- It does not check that the results you enter are true.
+- A review is only as good as the AI running it and the records available.
+
+A review sends its input to the AI service you use. Remove confidential details first.
+
+## Sources
+
+- Evaluation guides: [Agent Skills](https://agentskills.io/skill-creation/evaluating-skills), [OpenAI](https://developers.openai.com/api/docs/guides/evaluation-best-practices), [Anthropic](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents)
+- Skill locations: [Claude Code](https://code.claude.com/docs/en/skills), [Codex](https://developers.openai.com/codex/skills/), [Gemini CLI](https://geminicli.com/docs/cli/skills/), [GitHub Copilot](https://docs.github.com/en/copilot/concepts/customizations/agent-skills)
+- Related tools: [Promptfoo](https://www.promptfoo.dev/docs/) runs evaluations across providers. [Prompt Sensei](https://github.com/chengzhongwei/Prompt-sensei) coaches prompt writing.
+
+[MIT license](LICENSE). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
