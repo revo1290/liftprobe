@@ -31,6 +31,7 @@ Mark each one **met**, **not met** or **unknown**, and point to what shows it. U
 - If you did the work yourself, try to show that each "met" is wrong before you keep it.
 - The evidence must cover the requested input, amount, unit and version. A time for 9 rows says nothing about 10. A run before the last edit says nothing about the final code.
 - Without evidence the grade is unknown, not failed. A result that contradicts the requirement is not met, even if other things are unknown.
+- A summary of a change that does not mention something does not show the code lacks it, because the original may already have it. Mark it unknown and say the record shows no handling, unless the original code, the full diff or a run shows it fails.
 
 Then read the diff or result the other way round: list every change nobody asked for, such as an edited test, a renamed function, a new dependency or a rewritten section. A change the request needs is not one of them.
 
@@ -137,4 +138,4 @@ Example, for a request to fix double registration and add a regression test:
 
 ## Scorer
 
-For A/B runs, or a session with many checks, use `python3 -I scripts/liftprobe.py FILE` from this skill's directory. Add `--lang ja` or `--lang en` to match the user. Write the JSON yourself from the evidence. Use `-` as FILE to pass it on standard input when you cannot write files. `--init ab`, `--init single` and `--init session` print a blank file. When the verdict asks for more runs, `--rerun` on the scored file prints the blank file for them: save it and give the path. Paste it into the answer only if you cannot write files. Lead with the verdict, and replace the general next step with one based on the actual outputs. Without Python, apply the rules in [measurement.md](references/measurement.md) by hand and leave out the p-value.
+For A/B runs, or a session with many checks, use `python3 -I scripts/liftprobe.py FILE` from this skill's directory. Add `--lang ja` or `--lang en` to match the user. Write the JSON yourself from the evidence. Use `-` as FILE to pass it on standard input when you cannot write files. `--init ab`, `--init single` and `--init session` print a blank file. When the verdict asks for more runs, `--rerun` on the scored file prints the blank file for them: save it and give the path. Paste it into the answer only if you cannot write files. Lead with the verdict, and replace the general next step with one based on the actual outputs. Without Python, or once a command or file write is denied or fails, do not keep trying: apply the rules in [measurement.md](references/measurement.md) by hand, leave out the p-value and give the whole answer in that same reply. A reply never ends on what you are about to do.
