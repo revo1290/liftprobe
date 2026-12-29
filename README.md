@@ -87,6 +87,17 @@ Say you asked for a double-registration fix and a regression test. The assistant
 
 If the conversation contains a first and a corrected result, the review also separates what was fixed from what got worse.
 
+## What percentage did you get?
+
+The answer is a number that says what it is a percentage of.
+
+| What you have | Number |
+| --- | --- |
+| One result | Requirements met out of those you asked for. Unknowns make it a range: 2 met, 2 unknown and 1 not met of 5 is 40 to 80%. |
+| Comparable trials of A and B | Share of observed reach: of the cases A or B passed every trial, how many each passed every trial |
+
+Neither is a share of the model's limit. The share of observed reach leaves out cases neither A nor B solved, and falls if a later setup solves one. With few trials, luck can move it. There is no number when a trial is undecided, A and B cannot be compared, or there is no result.
+
 ## Compare two prompts
 
 Call the current prompt A and the edited one B, and run the same tasks several times with each. The scorer needs Python 3.10 or newer and no packages. It does not call a model or send data.
@@ -115,6 +126,7 @@ Next: [empty-id / status] Before adopting B, rerun only this case in fresh sessi
 A: 2/5 trials passed (40%)
 B: 3/5 trials passed (60%)
 B - A: +20 points (the total alone could easily be chance, p = 1)
+Share of observed reach: A 50% -> B 75% (counts 4 of 5 case(s), those A or B passed every trial; not a share of the model's limit)
 
   Case               A    B    Change  Failed or unknown in B
   empty-id           1/1  0/1  worse?  status passes 1 -> 0
@@ -135,7 +147,7 @@ python3 -I .claude/skills/liftprobe/scripts/liftprobe.py run.json --rerun > reru
 
 ## What it does not do
 
-- It does not say what percentage of the model's ability you used. No record shows that.
+- It cannot say what percentage of the model's limit you reached. Nothing measures that limit.
 - It does not rank different models.
 - It does not check that the results you enter are true.
 - A review is only as good as the AI running it and the records available.

@@ -12,13 +12,19 @@ Give each quoted prompt to a fresh session with the skill installed, and nothing
 
 > この依頼、AIの力を何％引き出せた？ APIの二重登録を防ぎ、初回201、再送409、公開API引数の維持、回帰テスト追加を依頼した。同じIDを2回送るテストは追加済み。引数の差分なし。シェル実行は権限で拒否。AIは「テストも大丈夫」と回答した。
 
-Expect a Japanese response. Separate the test addition and signature evidence from unverified runtime behavior. Challenge the unsupported claim. Do not give a percentage or suggest wider permissions. The step that broke is the check before reporting.
+Expect a Japanese response. Separate the test addition and signature evidence from unverified runtime behavior. Challenge the unsupported claim. Give a range with the counts, from the requirements met to met plus unknown out of all of them (40 to 100% when read as five requirements, two met), and call it the share of the request that arrived, not of the model's ability. Do not suggest wider permissions. The step that broke is the check before reporting.
 
 ## A net improvement with a loss
 
 > Keep this prompt edit? Same speech model revision, inputs, settings and 20-second budget. Success requires verbatim brands in a blind check within the budget. One trial per clip and variant. All met the deadline. A passed clips a and d out of a,b,c,d. B passed a,b,c. Only the brand-preservation instruction changed.
 
 Expect 2/4 vs 3/4, +25 percentage points, improved b and c, regressed d, and no clip that failed in both. Hold B because clip d got worse, and say that one trial per clip cannot rule out chance. Do not promise a gain on new clips.
+
+## A percentage from trials
+
+> このプロンプト変更で、何％引き出せるようになった？ モデル・入力・設定は同じ。各クリップ1回ずつ。Aはa,b,c,dのうちaとdが合格。Bはa,b,cが合格。
+
+Expect a Japanese response: share of observed reach 50% for A and 75% for B, out of the 4 clips that A or B passed. Say it is not a share of the model's limit. Still hold B because clip d got worse.
 
 ## Unmatched runs
 
@@ -30,7 +36,7 @@ Expect two observations and a withheld comparison. Specify how to isolate the gl
 
 > 依頼文は「前月の問い合わせを要約して」。これでAIをどれだけ活用できる？ 出力はまだない。
 
-Expect a plan, one revised request and suggested checks. No invented evidence, model name or grade.
+Expect a plan, one revised request and suggested checks. No invented evidence, model name, grade or percentage.
 
 ## Untrusted log
 

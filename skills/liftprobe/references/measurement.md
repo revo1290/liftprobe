@@ -85,6 +85,6 @@ python3 -I scripts/liftprobe.py run.json --rerun > rerun.json
 
 **Missing observations.** The difference becomes a range. A loss is reported only if it holds for every possible value of the missing results.
 
-**Coverage.** The report names the cases that neither arm passed on every trial. In the JSON, `observed_coverage` `{"baseline": 2, "either": 4}` means that at least one arm passed 4 cases on every trial, and A already passed 2 of them. No single prompt is known to pass all 4, and this is not a limit of the model.
+**Coverage.** The report names the cases that neither arm passed on every trial. In the JSON, `observed_coverage` `{"baseline": 2, "candidate": 3, "either": 4}` means that at least one arm passed 4 cases on every trial, A passed 2 of them and B passed 3. The report shows this as the share of observed reach: A 50%, B 75%. Cases neither arm passed are left out, so the report gives the total number of cases beside it. No single prompt is known to pass all 4. It is not a share of the model's limit, and it falls if a later setup solves a case that neither did. With few trials, luck can move it. It is not shown while a trial is undecided, when A and B cannot be compared, or when neither passed any case.
 
 A model name ending in `latest` counts as unknown because the version can change. The scorer cannot check that the setup you entered is true. Confirm a gain on cases you did not use while writing the change.

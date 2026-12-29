@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Percentages
+- Asking what percentage you got now returns a number with its base: the requirements met for one result, or the share of observed reach for A and B. Before, the skill declined. It is still never a share of the model's limit, and there is no number without a result or a comparable record.
+- The A/B report prints the share of observed reach, and `observed_coverage` in the JSON adds `candidate`. Input files are unaffected.
+
 Gate
 - `gate.py --base` now exits 2 and runs nothing when the base commit has no contract. Before, it ran the contract in the branch and could pass. In CI, merge the contract into the base branch first.
 - An empty `--base` value is an unknown revision. Before, it was ignored.

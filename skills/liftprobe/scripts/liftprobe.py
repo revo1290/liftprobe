@@ -98,6 +98,10 @@ TEXT = {
                  "（合計の差だけなら偶然でも出る程度です。p = {p}）"),
     "p_clear": (" (the total is unlikely to be chance, p = {p})",
                 "（合計の差は偶然では出にくいです。p = {p}）"),
+    "reach": ("Share of observed reach: A {a} -> B {b} (counts {n} of {total} case(s), those A or B "
+              "passed every trial; not a share of the model's limit)",
+              "引き出し率: A {a} → B {b}（全{total}件のうち、AかBが全試行合格した{n}件が分母。"
+              "モデルの限界に対する割合ではありません）"),
     "case": ("Case", "ケース"), "change": ("Change", "変化"),
     "better": ("better", "改善"), "worse": ("worse", "悪化"), "same": ("same", "同じ"),
     "maybe_worse": ("worse?", "悪化？"),
@@ -572,7 +576,8 @@ def compare(cases, totals):
                     (0, 0): "neither"}[x == n, y == n]].append(case["id"])
         either = len(cases) - len(groups["neither"])
         if either:
-            coverage = {"baseline": either - len(groups["candidate_only"]), "either": either}
+            coverage = {"baseline": either - len(groups["candidate_only"]),
+                        "candidate": either - len(groups["baseline_only"]), "either": either}
     sizes = {n for *_, n in strata}
     return {"verdict": verdict, "trials_per_case": sizes.pop() if len(sizes) == 1 else None,
             "delta_pp": delta, "delta_pp_range": [low, high],
@@ -960,6 +965,11 @@ def render_experiment(result):
         lines.append(t("diff", delta=f"{low:+.4g}" if low == high else f"{low:+.4g} … {high:+.4g}")
                      + ("" if p is None else t("p_clear" if p <= ALPHA else "p_chance",
                                                p="<0.001" if p < 0.001 else f"{p:.2g}")))
+        reach = pair["observed_coverage"]
+        if reach:
+            a, b = (percent(reach[arm], reach["either"]) for arm in ARMS)
+            lines.append(t("reach", a=percent_text(a, a), b=percent_text(b, b), n=reach["either"],
+                           total=len(cases)))
     changes = {name: key for key, group in (("better", "improved"), ("worse", "regressed"),
                                             ("unclear", "undecided"))
                for name in (pair[group] if pair else [])}
