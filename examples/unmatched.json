@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "baseline": {"model": "demo@1", "environment": "en-speech", "budget": "60s", "variant": "plain"},
+  "candidate": {"model": "demo@2", "environment": "en-speech", "budget": "60s", "variant": "glossary"},
+  "cases": [{
+    "id": "meeting-clip",
+    "checks": {"transcript": {"equals": "We ship on Friday."}},
+    "baseline": [{"transcript": "We ship on Thursday."}],
+    "candidate": [{"transcript": "We ship on Friday."}]
+  }]
+}

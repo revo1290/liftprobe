@@ -1,0 +1,4 @@
+interface:
+  display_name: "LiftProbe"
+  short_description: "Find and test one way to get more from the same AI model"
+  default_prompt: "Use $liftprobe to assess this session and suggest one change I can test with the same model."

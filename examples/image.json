@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "baseline": {"model": null, "environment": null, "budget": null, "variant": "first brief"},
+  "cases": [{
+    "id": "catalog-cover",
+    "checks": {
+      "width_px": {"min": 1024},
+      "label": {"review": "A blind reader can transcribe the full product label"},
+      "print": {"review": "Proof matches the approved print swatch"}
+    },
+    "baseline": [{
+      "width_px": 1400,
+      "label": {"pass": false, "evidence": "Reviewer could not read the second line"},
+      "print": null
+    }]
+  }]
+}

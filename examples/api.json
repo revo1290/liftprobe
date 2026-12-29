@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "baseline": {
+    "model": "demo-local@1",
+    "environment": "api-fixture@1",
+    "budget": "30s, one response",
+    "variant": "Implement the endpoint from the supplied spec"
+  },
+  "candidate": {
+    "model": "demo-local@1",
+    "environment": "api-fixture@1",
+    "budget": "30s, one response",
+    "variant": "Also check each documented response before submitting"
+  },
+  "cases": [
+    {
+      "id": "create",
+      "checks": {"status": {"equals": 201}, "records": {"equals": 1}},
+      "baseline": [{"status": 201, "records": 1}],
+      "candidate": [{"status": 201, "records": 1}]
+    },
+    {
+      "id": "duplicate",
+      "checks": {"status": {"equals": 409}, "new_records": {"equals": 0}},
+      "baseline": [{"status": 201, "new_records": 1}],
+      "candidate": [{"status": 409, "new_records": 0}]
+    },
+    {
+      "id": "missing-id",
+      "checks": {"status": {"equals": 400}},
+      "baseline": [{"status": 500}],
+      "candidate": [{"status": 400}]
+    },
+    {
+      "id": "empty-id",
+      "checks": {"status": {"equals": 400}},
+      "baseline": [{"status": 400}],
+      "candidate": [{"status": 201}]
+    },
+    {
+      "id": "concurrent-create",
+      "checks": {"records": {"equals": 1}},
+      "baseline": [{"records": 2}],
+      "candidate": [{"records": 2}]
+    }
+  ]
+}

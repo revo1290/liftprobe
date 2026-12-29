@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "mode": "session",
+  "checks": {
+    "header": {"equals": "id,total"},
+    "integer_amount": {"equals": true},
+    "data_rows": {"equals": 10},
+    "time_ms_at_10_rows": {"max": 500, "requires": "data_rows"}
+  },
+  "first": {"header": "id,total", "integer_amount": false, "data_rows": 10, "time_ms_at_10_rows": null},
+  "final": {"header": "id,total", "integer_amount": true, "data_rows": 9, "time_ms_at_10_rows": 430},
+  "events": ["feedback", "scope_change"],
+  "added": {"bom": {"check": {"equals": true}, "value": true}}
+}

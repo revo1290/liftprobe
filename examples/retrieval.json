@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "baseline": {
+    "model": "fixture-embeddings@1",
+    "environment": "corpus-3, frozen labels and cutoff",
+    "budget": "100ms",
+    "variant": "title"
+  },
+  "candidate": {
+    "model": "fixture-embeddings@1",
+    "environment": "corpus-3, frozen labels and cutoff",
+    "budget": "100ms",
+    "variant": "title plus section heading"
+  },
+  "cases": [
+    {
+      "id": "renew",
+      "checks": {"top3_hit": {"equals": true}, "latency_ms": {"max": 100}},
+      "baseline": [{"top3_hit": false, "latency_ms": 60}, {"top3_hit": false, "latency_ms": 80}],
+      "candidate": [{"top3_hit": true, "latency_ms": 70}, {"top3_hit": true, "latency_ms": 100}]
+    },
+    {
+      "id": "cancel",
+      "checks": {"top3_hit": {"equals": true}, "latency_ms": {"max": 100}},
+      "baseline": [{"top3_hit": true, "latency_ms": 40}, {"top3_hit": true, "latency_ms": 63}],
+      "candidate": [{"top3_hit": true, "latency_ms": 60}, {"top3_hit": true, "latency_ms": 105}]
+    }
+  ]
+}
