@@ -1,6 +1,6 @@
 ---
 name: liftprobe
-description: "Review a finished AI task against the original request, find where it went wrong, and turn the failure into something that holds: a check, hook, skill or agent change. Also guards requirements and scope while a task runs, and measures whether a skill, agent or prompt change helped. Use for questions such as \"why do I keep correcting this\", \"it dropped my requirement\", \"it changed things I did not ask for\", \"did this skill change help\". Not for ordinary writing, code review or choosing between models. AIの作業を振り返って再発を仕組みで防ぎたい、skillやagentの変更が効いたか実測したいときに使う。「要件が抜ける」「勝手に変える」「確認せず完了と言う」「このskillは効いた？」など。"
+description: "Check what an AI delivered against what was asked, find where it went wrong, and turn the failure into something that holds: a check, hook, skill or agent change. Load before answering any question about how an AI, agent or model did on a request: whether a reported result passes or meets a count, format or limit, whether it followed an instruction, what to write next time, how much feedback or a change helped, how to get more out of the AI, or whether to keep a prompt edit, even when the answer looks obvious. Also guards requirements and scope while a task runs, and measures whether a skill, agent or prompt change helped. Not for doing a task yourself (arithmetic, writing, code review, explanations) or choosing between models. AIに頼んだ結果が使えるか・指示どおりか・次はどう頼むか・指摘がどれだけ効いたか・どれだけ活用できるかを聞かれたとき、AIの作業を振り返って再発を防ぎたいとき、skillやagentの変更が効いたか実測したいときに使う。「要件が抜ける」「勝手に変える」「確認せず完了と言う」「このskillは効いた？」など。"
 ---
 
 # LiftProbe
@@ -21,16 +21,17 @@ Answer in the user's language. Review one task: the one named, otherwise the las
 
 ## 2. List the requirements
 
-Copy each requirement from the user's own words, one checkable condition per line, with its number and unit. "Ten rows in under 500 ms" is two requirements, and the second applies only to ten rows. "Do not touch the tests" and "keep the signature" are requirements too. Put requirements the user added later on a separate list. Do not add standards the user never asked for. If a term has two readings that change the grade, leave that item unknown and name both.
+Copy each requirement from the user's own words, one checkable condition per line, with its number and unit. "Ten rows in under 500 ms" is two requirements, and the second applies only to ten rows. How many and in what form are also two: grade both, and show the met one as well. "Do not touch the tests" and "keep the signature" are requirements too. Put requirements the user added later on a separate list. Do not add standards the user never asked for. If a term has two readings that change the grade, leave that item unknown and name both.
 
 ## 3. Grade against evidence
 
-Mark each one **met**, **not met** or **unknown**, and point to what shows it. Use no other grade. Split a requirement that is half met.
+Mark each one **met**, **not met** or **unknown**, and point to what shows it. Use no other grade, including in before-and-after tables: something unverified, unmeasured or passed is written as unknown or met. Split a requirement that is half met.
 
 - Open the artifact, diff or log again if you can. A statement that something was done, including your own earlier statement, is not evidence.
 - If you did the work yourself, try to show that each "met" is wrong before you keep it.
 - The evidence must cover the requested input, amount, unit and version. A time for 9 rows says nothing about 10. A run before the last edit says nothing about the final code.
 - Without evidence the grade is unknown, not failed. A result that contradicts the requirement is not met, even if other things are unknown.
+- A summary of a change that does not mention something does not show the code lacks it, because the original may already have it. Mark it unknown and say the record shows no handling, unless the original code, the full diff or a run shows it fails.
 
 Then read the diff or result the other way round: list every change nobody asked for, such as an edited test, a renamed function, a new dependency or a rewritten section. A change the request needs is not one of them.
 
@@ -42,7 +43,7 @@ Take the gap that costs the user most: a false claim or lost data first, then so
 
 1. Was the requirement stated before the work began? → State it in the request.
 2. Did the model have the information it needed? → Supply that file, value or example.
-3. Were the tool, the permission and enough time or output length available? → Use an approved substitute, split the work, or report the item as unverified.
+3. Were the tool, the permission and enough time or output length available? → Use an approved substitute, split the work, or report the item as unverified. When something was denied, do not suggest allowing it, not even for one command: ask the user to run it, or use what is already approved.
 4. Did the work follow the requirement? → Tie a check to that item at the moment of delivery. Repeating a rule that was already clear does not help.
 5. Was the result checked before it was reported? → Require the observed value in the report.
 
@@ -70,13 +71,13 @@ It must pass three tests. Rewrite it if it fails one.
 
 If you can write to the project and the user wants it fixed, write the file instead of describing it. Then show that a new check catches this failure: it must fail on the bad result and pass on a good one. A check never seen to fail proves nothing. Ask before turning on a hook or changing settings or permissions.
 
-If every requirement is met with evidence and nothing changed unasked, say that nothing needs to change.
+If every requirement is met with evidence and nothing changed unasked, say in one or two sentences that it is met and nothing needs to change, then stop. Offer no other prompts, extensions or "if you also wanted" ideas, even when the user asks how to get more out of it.
 
 ## Answer format
 
-The reader wants to know whether the result is usable and what to do. Put that first. Fit it on one screen. No preamble, no praise, no summary at the end. Skip a line that has nothing to say. Write it as normal text, not as a quote block, and leave out this skill's step numbers and file names.
+The reader wants to know whether the result is usable and what to do. Put that first, in every mode, including yes-or-no questions and requests that have no result yet. The opening is a paragraph of its own holding exactly one sentence: one period, then a blank line. Join the verdict and its reason inside that sentence, or leave the reason to the lines below. In Japanese that is a single 「。」: write 「〜ていないため、まだ使えません。」, never 「まだ使えません。〜からです。」. Fit it on one screen. No preamble, no praise, no summary at the end. Skip a line that has nothing to say. Write it as normal text, not as a quote block, and leave out this skill's step numbers and file names.
 
-> **Conclusion.** One short sentence: can the result be used, and what stands in the way.
+> **Conclusion.** One short sentence, alone in its paragraph: can the result be used, and what stands in the way.
 >
 > **Do now:** what fixes or verifies the current result: a message to paste or one action.
 >
@@ -95,7 +96,7 @@ Keep each table cell to a few words and each text to paste to two sentences. Lea
 
 For A/B runs, use this instead:
 
-> **Conclusion.** Adopt B, hold or reject it, and the reason in one sentence.
+> **Conclusion.** One sentence, alone in its paragraph, that both says adopt, hold or reject and gives the reason, as in "Hold B, because clip 3 got worse."
 >
 > **Do now:** the runs that would settle it, with a trial count, or the change to adopt or drop.
 >
@@ -107,7 +108,7 @@ With more than six requirements, list the ones not met or unknown and give a cou
 
 Example, for a request to fix double registration and add a regression test:
 
-> **結論** まだ使えるとは言えません。テストは追加されましたが一度も実行されておらず、「通った」という報告に根拠がありません。
+> **結論** テストが一度も実行されておらず「通った」という報告に根拠がないため、まだ使えるとは言えません。
 >
 > **いまやること** 「追加した回帰テストを実行して、コマンドと出力の最後の行を貼ってください。実行できなければ『未実行』と書いてください。」
 >
@@ -137,4 +138,4 @@ Example, for a request to fix double registration and add a regression test:
 
 ## Scorer
 
-For A/B runs, or a session with many checks, use `python3 -I scripts/liftprobe.py FILE` from this skill's directory. Add `--lang ja` or `--lang en` to match the user. Write the JSON yourself from the evidence. Use `-` as FILE to pass it on standard input when you cannot write files. `--init ab`, `--init single` and `--init session` print a blank file. When the verdict asks for more runs, `--rerun` on the scored file prints the blank file for them: save it and give the path. Paste it into the answer only if you cannot write files. Lead with the verdict, and replace the general next step with one based on the actual outputs. Without Python, apply the rules in [measurement.md](references/measurement.md) by hand and leave out the p-value.
+For A/B runs, or a session with many checks, use `python3 -I scripts/liftprobe.py FILE` from this skill's directory. Add `--lang ja` or `--lang en` to match the user. Write the JSON yourself from the evidence. Use `-` as FILE to pass it on standard input when you cannot write files. `--init ab`, `--init single` and `--init session` print a blank file. When the verdict asks for more runs, `--rerun` on the scored file prints the blank file for them: save it and give the path. Paste it into the answer only if you cannot write files. Lead with the verdict, and replace the general next step with one based on the actual outputs. Without Python, or once a command or file write is denied or fails, do not keep trying: apply the rules in [measurement.md](references/measurement.md) by hand, leave out the p-value and give the whole answer in that same reply. A reply never ends on what you are about to do.

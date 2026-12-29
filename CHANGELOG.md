@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+Skill
+- The description now loads the skill for questions about a delivered result, such as whether it passes, what to write next time or how much feedback helped.
+- The conclusion is one sentence alone in its paragraph. The example in the skill showed two.
+- A count and a form are graded separately, a denied permission is never suggested again, and a met request gets no extra ideas.
+- Only the three grades appear in tables, code a change summary does not mention is unknown, and a denied command no longer ends the answer early.
+
+Scenarios
+- "A dropped requirement and an unrequested change" now expects '¥1,200' to be unknown, because the record does not give the original code.
+
 ## 0.4.0
 
 Existing input files still work. Some verdicts, the report layout and parts of the JSON output changed.
