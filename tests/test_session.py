@@ -33,7 +33,8 @@ class SessionReview(unittest.TestCase):
         self.assertEqual(groups["regressed"], ["pass-fail"])
         self.assertEqual(groups["newly_verified"], ["unknown-pass"])
         self.assertEqual(groups["newly_observed_failure"], ["unknown-fail"])
-        self.assertCountEqual(groups["lost_evidence"], ["pass-unknown", "fail-unknown"])
+        self.assertEqual(groups["lost_evidence"], ["pass-unknown"])
+        self.assertEqual(groups["unconfirmed_fix"], ["fail-unknown"])
         self.assertCountEqual(sum(groups.values(), []), labels)
         self.assertIsNone(result["events"])
 
@@ -62,7 +63,14 @@ class SessionReview(unittest.TestCase):
         data["final"]["data_rows"] = None
         result = score(data)
         self.assertEqual(result["final"]["checks"]["time_ms_at_10_rows"], "unknown")
-        self.assertEqual(result["next_step"]["kind"], "verify")
+        # The row count has to be known before the timing means anything.
+        self.assertEqual(result["next_step"], {"kind": "verify", "check": "data_rows"})
+
+    def test_original_gaps_come_before_later_scope(self):
+        data = {"mode": "session", "checks": {"a": True, "b": True},
+                "first": {"a": True, "b": False}, "final": {},
+                "added": {"later": {"check": True}}}
+        self.assertEqual(score(data)["next_step"], {"kind": "verify", "check": "b"})
 
     def test_no_reviewer_evidence_or_observations_in_output(self):
         data = sample("session")
@@ -76,13 +84,13 @@ class SessionReview(unittest.TestCase):
 
     def test_human_summary_distinguishes_scope_and_data_loss(self):
         result = run(json.dumps(sample("session")))
-        self.assertIn("regressed: data_rows", result.stdout)
-        self.assertIn("requires data_rows", result.stdout)
-        self.assertIn("Added scope: bom", result.stdout)
-        self.assertNotIn("Difference:", result.stdout)
+        self.assertRegex(result.stdout, r"data_rows +worse")
+        self.assertIn("needs data_rows", result.stdout)
+        self.assertIn("Added later: bom", result.stdout)
+        self.assertNotIn("B - A", result.stdout)
 
     def test_reject_malformed_or_overlapping_scope(self):
-        for update in ({"final": {}}, {"events": ["secret"]}, {"events": None},
+        for update in ({"final": {"x": 1}}, {"final": None}, {"events": ["secret"]}, {"events": None},
                        {"added": {"header": {}}}, {"added": {"bom": {"value": 1}}},
                        {"checks": {}}, {"mode": "unknown"}, {"version": True}):
             data = sample("session")
@@ -90,6 +98,11 @@ class SessionReview(unittest.TestCase):
             result = run(json.dumps(data))
             self.assertEqual(result.returncode, 2)
             self.assertNotIn("Traceback", result.stderr)
+
+    def test_bad_event_lists_the_allowed_values(self):
+        data = sample("session")
+        data["events"] = ["user_feedback"]
+        self.assertIn("scope_change", run(json.dumps(data)).stderr)
 
     def test_bad_prerequisites_are_not_silently_skipped(self):
         for name in ("deleted", "data_rows", "time_ms_at_10_rows", None, ["data_rows"]):
@@ -106,10 +119,16 @@ class RegressionGate(unittest.TestCase):
         self.assertEqual(result.returncode, expected, result.stderr)
         return json.loads(result.stdout)
 
-    def test_net_gain_with_a_lost_case_fails_the_gate(self):
-        result = self.gate(sample(), 1)
+    def test_net_gain_with_a_lost_case_does_not_pass(self):
+        data = sample()
+        result = self.gate(data, 4)
         self.assertGreater(result["comparison"]["delta_pp"], 0)
-        self.assertEqual(result["next_step"]["case"], "empty-id")
+        self.assertEqual(result["next_step"], {"kind": "confirm_loss", "case": "empty-id",
+                                               "check": "status", "trials": 3})
+        for case in data["cases"]:
+            for arm in ("baseline", "candidate"):
+                case[arm] *= 3
+        self.assertEqual(self.gate(data, 1)["next_step"]["kind"], "restore")
 
     def test_check_loss_inside_a_failed_case_also_fails(self):
         data = sample()
@@ -117,7 +136,7 @@ class RegressionGate(unittest.TestCase):
         data["cases"] = [duplicate]
         duplicate["baseline"][0]["new_records"] = 0
         duplicate["candidate"][0]["new_records"] = 1
-        result = self.gate(data, 1)
+        result = self.gate(data, 4)
         self.assertEqual(result["next_step"]["check"], "new_records")
 
     def test_gate_checks_regressions_not_absolute_pass_rates(self):
@@ -131,6 +150,10 @@ class RegressionGate(unittest.TestCase):
     def test_complete_clean_improvement_suggests_unseen_cases(self):
         data = sample()
         data["cases"] = data["cases"][:3]
+        self.assertEqual(self.gate(data, 0)["next_step"], {"kind": "confirm_gain", "trials": 3})
+        for case in data["cases"]:
+            for arm in ("baseline", "candidate"):
+                case[arm] *= 3
         self.assertEqual(self.gate(data, 0)["next_step"]["kind"], "holdout")
 
     def test_insufficient_experiments_do_not_pass(self):
@@ -146,12 +169,14 @@ class RegressionGate(unittest.TestCase):
             result = self.gate(data, 3)
             self.assertIn("unknown_model", result["blockers"])
 
-    def test_missing_precondition_withholds_ab_delta(self):
+    def test_missing_evidence_never_passes_but_cannot_hide_a_loss(self):
         data = sample()
-        data["cases"][1]["checks"]["new_records"]["requires"] = "status"
-        result = self.gate(data, 3)
-        self.assertIsNone(result["comparison"])
-        self.assertEqual(result["next_step"]["kind"], "verify")
+        data["cases"] = data["cases"][:3]
+        data["cases"][0]["candidate"][0]["status"] = None
+        self.assertEqual(self.gate(data, 3)["next_step"]["check"], "status")
+        data = sample()
+        data["cases"][0]["candidate"][0]["status"] = None
+        self.assertEqual(self.gate(data, 4)["comparison"]["losses"][0]["case"], "empty-id")
 
     def test_invalid_json_remains_distinct(self):
         self.assertEqual(run("{", "--gate").returncode, 2)

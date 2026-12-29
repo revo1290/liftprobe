@@ -1,10 +1,9 @@
-# Contributing to LiftProbe
+# Contributing
 
-Use a small synthetic case that demonstrates a behavior. Explain the current output, expected output and a way to verify the change.
+Open an issue or pull request with a small made-up case, the current output and the output you expected.
 
-- Run `python3 -m unittest discover -s tests -v` from the root with Python 3.10 or newer.
-- Keep the skill usable without Python. The optional scorer must work offline using the standard library.
-- Preserve a reviewer's ability to distinguish missing evidence, a failed check and a failed capability assumption.
-- When adding a modality, document the observable outcome and the method that produced it. Add a minimal fixture under `examples/`. Model names are opaque strings.
-- Test the [conversation scenarios](tests/scenarios.md) in fresh sessions after modifying instructions. Keep English and Japanese user guidance consistent.
-- Never attach real transcripts, personal identifiers, access tokens, private files or hidden prompts to a contribution.
+- Run `python3 -m unittest discover -s tests -v` with Python 3.10 or newer.
+- The skill must work without Python. The scorer must work offline with the standard library only.
+- After changing the skill's instructions, try the [conversation scenarios](tests/scenarios.md) in fresh sessions. The automated tests do not cover them.
+- Update the English and Japanese text together.
+- Never include real transcripts, personal details, tokens or private files.

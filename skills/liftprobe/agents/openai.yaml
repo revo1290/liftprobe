@@ -1,4 +1,4 @@
 interface:
   display_name: "LiftProbe"
-  short_description: "Find and test one way to get more from the same AI model"
-  default_prompt: "Use $liftprobe to assess this session and suggest one change I can test with the same model."
+  short_description: "Find where an AI task went wrong and what to change next"
+  default_prompt: "Use $liftprobe to check this task against my original request and give me one change to try next."

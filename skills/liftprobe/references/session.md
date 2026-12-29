@@ -1,43 +1,43 @@
-# One session, two checkpoints
+# First and final result in one conversation
 
-Use the first **delivered attempt** and the latest delivered result for the same task. Plans, drafts explicitly marked incomplete and progress messages are not attempts. If a checkpoint is absent, review only what exists. Do not reconstruct an unseen first answer.
+Compare the first result the assistant **delivered** with the latest one. Plans, progress notes and drafts marked as unfinished do not count. If the first result is not visible, review the final one only.
 
-## What changed?
+Grade the original requirements at both points, each from its own evidence.
 
-Freeze the original verifiable requirements. Score each checkpoint from its own evidence. Count pass, fail and unknown at each checkpoint. Split changed or withdrawn requirements from stable ones before comparing. If a check is conditional on the workload or input version, require a matching measurement. A duration at the wrong row count leaves the target unknown. Use null for that observation. Report new requirements separately with their current status. Do not score them retrospectively.
-
-| First | Final | Meaning |
+| First | Final | Call it |
 | --- | --- | --- |
-| pass | pass | Preserved |
-| fail | pass | Recovered |
-| unknown | pass | Newly verified, previous behavior unknown |
-| pass | fail | Regression |
-| fail | fail | Still failing |
-| unknown | fail | Failure newly observed, previous behavior unknown |
-| pass or fail | unknown | Previously observed, current state unverified |
-| unknown | unknown | Still unverified |
+| met | met | kept |
+| not met | met | fixed |
+| unknown | met | newly verified. It may have been fine from the start. |
+| met | not met | worse |
+| not met | not met | still failing |
+| unknown | not met | failure found |
+| met | unknown | met at first, now unverified |
+| not met | unknown | failed at first, fix unverified |
+| unknown | unknown | unverified |
 
-Record only visible interventions such as a user reminder, extra source material, self-check, changed access, or changed scope. Do not count a new request as rework. Identify the correction that could have been avoided, without claiming a cause. If the agent saw the first output or extra feedback, the second attempt is not an independent experiment. Never give an A/B lift or model capacity percentage for this history.
+Requirements the user added or changed later go on their own list with their current grade. Meeting a new request is not rework.
 
-## Action
+Then look at what the user had to say between the two results, and pick the correction that could have been avoided.
 
-1. Address a consequential regression or persistent failure first. Show the original evidence and the latest evidence. Avoid hindsight when success criteria changed.
-2. If the requirement was already clear, put one verification step before delivery. If a necessary input was supplied later, move that input earlier where feasible. If access was blocked, choose an authorized fallback. Do not automatically make the prompt longer.
-3. Give the smallest copyable change and a falsifiable check. Include one previously passing item as a guard. If no tooling exists, offer a feasible manual check. If no change is warranted, say so.
+- The requirement was already in the first request: add a check before delivery.
+- The user supplied a missing file or value: supply it at the start next time.
+- The user changed their mind: nothing to fix.
 
-## Optional JSON
+Something that got worse comes before something that never worked. Include one item that already works in the test of your change.
 
-Use the same checks as [the experiment format](measurement.md). Supply a nonempty set of unchanged checks, and every first/final observation, using null for unknowns. An optional `added` object contains only new checks with final measurements. The optional `events` array contains observed event types in order. Omit it when unknown. An empty array asserts no intervening events. Allowed types are `feedback`, `new_input`, `scope_change`, `self_check`, and `access_change`. This is a descriptive record. It cannot attribute an outcome to an event.
+## JSON
 
 ```json
 {
-  "version": 1, "mode": "session",
-  "checks": {"rows": {"equals": 4}, "date": {"equals": true}, "time_ms": {"max": 500}},
-  "first": {"rows": 4, "date": false, "time_ms": null},
-  "final": {"rows": 3, "date": true, "time_ms": 311},
-  "events": ["feedback", "scope_change"],
-  "added": {"bom": {"check": {"equals": true}, "value": true}}
+  "version": 1,
+  "mode": "session",
+  "checks": {"rows": 4, "has_date": true, "time_ms": {"max": 500, "requires": "rows"}},
+  "first": {"rows": 4, "has_date": false},
+  "final": {"rows": 3, "has_date": true, "time_ms": 311},
+  "added": {"bom": {"check": true, "value": true}},
+  "events": ["feedback", "scope_change"]
 }
 ```
 
-Run the same scorer with this document. The report separates recovered date, regressed rows, newly verified latency, and the extra BOM requirement. Never store raw transcripts or unredacted identifiers for convenience.
+Checks use the format in [measurement.md](measurement.md). An observation left out or set to null is unknown. Here `time_ms` stays unknown because it was measured on 3 rows. `added` and `events` are optional. Events are `feedback`, `new_input`, `scope_change`, `self_check` and `access_change`. They are a record and do not explain the result.

@@ -1,4 +1,5 @@
 """Public packaging and documented example checks."""
+import ast
 import json
 from pathlib import Path
 import re
@@ -28,13 +29,40 @@ class Release(unittest.TestCase):
                     continue
                 self.assertTrue((document.parent / url.split("#")[0]).exists(), f"{document}: {url}")
 
-    def test_measurement_example_works(self):
-        guide = (SKILL / "references/measurement.md").read_text(encoding="utf-8")
-        raw = guide.split("```json\n")[1].split("\n```")[0]
-        result = subprocess.run([sys.executable, "-I", str(SKILL / "scripts/liftprobe.py"),
-                                 "-", "--json"], input=raw, capture_output=True, text=True,
-                                check=True, timeout=10)
-        self.assertEqual(json.loads(result.stdout)["comparison"]["improved"], ["export"])
+    def score(self, *args, **kwargs):
+        return subprocess.run([sys.executable, "-I", str(SKILL / "scripts/liftprobe.py"), *args],
+                              capture_output=True, text=True, encoding="utf-8", check=True,
+                              timeout=10, **kwargs).stdout
+
+    def test_json_examples_in_the_guides_work(self):
+        for name, expected in (("measurement", "export"), ("session", "rows")):
+            guide = (SKILL / f"references/{name}.md").read_text(encoding="utf-8")
+            raw = guide.split("```json\n")[1].split("\n```")[0]
+            result = json.loads(self.score("-", "--json", input=raw))
+            found = result["comparison"]["improved"] if name == "measurement" else \
+                result["transitions"]["regressed"]
+            self.assertEqual(found, [expected])
+
+    def test_readme_shows_the_real_output(self):
+        for name, lang in (("README.md", "en"), ("README.ja.md", "ja")):
+            shown = (ROOT / name).read_text(encoding="utf-8").split("```text\n")[1].split("```")[0]
+            self.assertEqual(shown, self.score(str(ROOT / "examples/api.json"), "--lang", lang))
+
+    def test_message_keys_are_unique(self):
+        tree = ast.parse((SKILL / "scripts/liftprobe.py").read_text(encoding="utf-8"))
+        table = next(node.value for node in tree.body if isinstance(node, ast.Assign)
+                     and node.targets[0].id == "TEXT")
+        keys = [key.value for key in table.keys]
+        self.assertCountEqual(keys, set(keys))
+
+    def test_every_message_has_the_same_placeholders_in_both_languages(self):
+        source = "import sys, json; sys.path.insert(0, sys.argv[1]); sys.dont_write_bytecode = True; " \
+                 "import liftprobe; print(json.dumps(liftprobe.TEXT))"
+        output = subprocess.run([sys.executable, "-c", source, str(SKILL / "scripts")],
+                                capture_output=True, text=True, check=True, timeout=10).stdout
+        for key, (english, japanese) in json.loads(output).items():
+            fields = [sorted(re.findall(r"\{(\w+)\}", text)) for text in (english, japanese)]
+            self.assertEqual(*fields, key)
 
 
 if __name__ == "__main__":

@@ -1,50 +1,82 @@
-# Same-model measurement
+# Comparing A and B on the same model
 
-## Decide before collecting results
+## Before running
 
-Choose a representative set of tasks. Freeze inputs, acceptance checks, grading method, model revision, host, tools, permissions, decoding settings and budget. Pick one factor to vary (e.g. the instruction to run a specific test). Exclude only that factor from the fixed environment. Predeclare trial count, include all attempts, and use independent fresh sessions. Alternate or randomize which variant runs first. Never use the answer key in either prompt.
+1. Choose tasks that resemble real use, including one that already works.
+2. Write the checks before seeing any result.
+3. Change one thing. Keep the model version, tools, settings and budget the same.
+4. Decide the number of trials. Use at least 3 per case and arm, or 4 if there is only one case. With fewer, even a complete flip can be chance.
+5. Start each trial in a new session, alternate which arm goes first, and record every trial, including failures and timeouts.
 
-Record the source of evidence. Prefer deterministic checks against an artifact. For subjective checks blind a reviewer to variant labels, define a rubric, and flag unresolved disagreement as unknown. Treat a judge's own answer as provisional. Count an observed timeout against an explicit deadline as a failure. Treat missing telemetry as unknown. Preserve safety constraints in both variants. Track cost and duration separately where available. Do not declare a winner on quality alone when a critical constraint regresses.
+Have subjective checks judged by someone who cannot see which arm they are reading.
 
-## Offline JSON format (version 1)
+## File
 
-Use UTF-8. Run `python3 -I scripts/liftprobe.py - --json` from the skill directory to read stdin. Omit `--json` for a short English summary. One JSON file represents one experiment.
+`--init` prints a blank file with your cases and checks in it.
+
+```sh
+python3 -I scripts/liftprobe.py --init ab --case list --case search --check status=200 --check 'time_ms<=500' > run.json
+```
 
 ```json
 {
   "version": 1,
-  "baseline": {"model":"example@1","environment":"fixture-v1","budget":"20s","variant":"current request"},
-  "candidate": {"model":"example@1","environment":"fixture-v1","budget":"20s","variant":"add output contract"},
+  "setup": {"model": "example@1", "environment": "fixture-v1", "budget": "20s"},
+  "baseline": {"variant": "current request"},
+  "candidate": {"variant": "add an output format"},
+  "checks": {
+    "type": "csv",
+    "time_ms": {"max": 20000},
+    "content": {"review": "All requested fields are in the file"}
+  },
   "cases": [{
     "id": "export",
-    "checks": {
-      "type": {"equals":"csv"},
-      "time_ms": {"max":20000},
-      "content": {"review":"All requested fields present in the exported file"}
-    },
-    "baseline": [{"type":"csv","time_ms":5000,"content":{"pass":false,"evidence":"Missing date column"}}],
-    "candidate": [{"type":"csv","time_ms":6000,"content":{"pass":true,"evidence":"Header has date and amount"}}]
+    "baseline": [{"type": "csv", "time_ms": 5000, "content": {"pass": false, "evidence": "No date column"}}],
+    "candidate": [{"type": "csv", "time_ms": 6000, "content": {"pass": true, "evidence": "Header has date and amount"}}]
   }]
 }
 ```
 
-- For a single condition omit both the top-level and per-case `candidate` fields.
-- Each arm requires `model` (pinned target identifier), `environment` (frozen setup ID), `budget` (same allowed resources) and `variant` (value of the one changed factor). Use null for any unknown metadata, including moving model aliases without a known snapshot. Matching labels are operator attestations. The scorer cannot verify labels or detect unreported differences.
-- Use unique case IDs, nonempty check names and at least one recorded trial per arm per case. Use null for missing observations. Every trial must include exactly the declared checks. Do not omit failed trials.
-- Each check takes one operator. `equals` uses an exact string, boolean or finite number. `min` and `max` use inclusive numeric bounds. `review` requires a criterion and an observed object with boolean `pass` and nonempty `evidence`, or null. Human- or tool-produced measurements work for any modality. Do not include raw secrets in evidence, IDs or output.
-- The scorer reads only the specified file or stdin. It does not invoke models, parse raw media, infer correctness from a log, or execute content. It prints case/check names, never raw observations or review evidence. Keep sensitive values out of identifiers. Invalid input exits 2. Valid but incomparable data yields `comparison: null` and nonempty `blockers` for paired input.
+| Field | Meaning |
+| --- | --- |
+| `setup` | Shared by both arms. An arm can override `model`, `environment` or `budget`. |
+| `baseline`, `candidate` | A and B. For a single condition, leave out `candidate` here and in every case. |
+| `variant` | The one thing that changed |
+| `checks` | Shared by all cases. A case that expects something else, such as status 409, has its own `checks`. |
+| `cases[].baseline` | One object per trial |
 
-## Interpret
+| Check | Passes when |
+| --- | --- |
+| `201`, `"csv"`, `true` | Equal, and of the same type. Short for `{"equals": 201}`. |
+| `{"equals": 0.3, "tolerance": 0.01}` | Within 0.01. Without `tolerance`, only floating-point rounding is ignored. |
+| `{"min": 1, "max": 5}` | In range, ends included. Either bound can be used alone. |
+| `{"review": "criterion"}` | The observation is `{"pass": true, "evidence": "..."}` |
+| add `"requires": "rows"` | Counted only if the check `rows` passed in the same trial. Otherwise unknown. If `rows` failed, this does not count as a missing observation. |
 
-- One trial succeeds when **all** checks pass. A known failure wins over unknowns, otherwise an unknown makes the trial unresolved. Show counts. Suppress an arm's rate if it contains any unknown observation.
-- Compare only equal non-null fixed metadata, distinct non-null variants, complete observations and the same positive trial count everywhere. If one of these conditions fails, keep separate observations. When there is no B, no uplift is defined. For unstructured data manually enforce these checks, including task and rubric identity.
-- Report rates as successes divided by total trials per arm and the difference B minus A in percentage points. For each case compare pass counts, including changes that do not reach all-pass. Report regressions even if net gain is positive. Check individual criteria with fewer passes even if a different failure already blocked the whole case.
-- Separately form sets A and B of cases passing **every** trial in each arm. Show `|A| / |A ∪ B|` as a count of cases already covered among those covered by either approach. Always show neither and the absolute success counts. Empty union means undefined. With one trial say "passed once". With repeats this is strict observed consistency, not a population reliability estimate. Never compare this fraction across different repeat counts or suites.
-- A union can combine mutually exclusive wins. It is neither a single achievable configuration nor a model ceiling. No significance claims or extrapolation. Confirm promising changes on fresh, held-out cases with a new predeclared run.
+A missing or null observation is unknown. List the most important checks and cases first, because ties in the next step follow that order. Case names, check names and errors appear in the output. Recorded values and evidence do not, so keep private details out of the names.
 
-## Conditional checks, actions and automation
+## Reading the result
 
-- A check can include one prerequisite, for example `"time_ms": {"max": 500, "requires": "row_count"}` with `"row_count": {"equals": 10}`. If the prerequisite fails or is unknown, the dependent result is unknown even if a value was supplied. The output records `blocked_by`. Use a check name from the same set of original checks. Chains, cycles and prerequisites on newly added checks are unsupported. If a prerequisite cannot be represented, record null for an inapplicable measurement.
-- Common floating aliases ending in `-latest`, `:latest`, `/latest` or `@latest` are treated as unknown snapshots. Other aliases still need operator verification.
-- The `next_step` field gives one rule-based suggestion with an affected case or check where available. Check the evidence before applying it. It cannot determine the cause. Ties use input order.
-- With `--gate`, exit 0 means comparable with no observed regression, 1 means fewer successful trials on any case or individual check, 2 indicates invalid input or invocation, and 3 means no eligible comparison. A regression-free result can still contain persistent failures. Without `--gate`, valid input always exits 0.
+A trial passes when all its checks pass. One failed check fails the trial even if others are unknown.
+
+| Verdict | Meaning | `--gate` exit |
+| --- | --- | --- |
+| `improved` | More passes, no loss, p ≤ 0.05 | 0 |
+| `promising` | More passes, no loss, but chance could explain it | 0 |
+| `no_difference` | No gain and no loss seen. Not proof that they are equal. | 0 |
+| `regressed` | A loss with p ≤ 0.05 in a case, a check or overall | 1 |
+| `possible_regression` | A loss that chance could explain. Rerun it. | 4 |
+| `incomplete` | No loss seen, but observations are missing | 3 |
+| no comparison | Model, environment, budget or trial count differ or are unknown | 3 |
+
+Invalid input exits 2. A loss is reported even when the total improved.
+
+**p-values.** The overall value is two-sided and shuffles A and B within each case, so an easy case cannot stand in for a hard one. Above 1,500 trials per arm it uses a normal approximation. Losses are screened with a one-sided exact test per case and per check. That screen is not corrected for the number of cases, so with many cases expect an occasional false alarm. All of this assumes independent trials.
+
+**Trial estimates.** The suggested number is the smallest multiple of the current count that would settle the question if the pass rates stayed the same. If you add trials after seeing the results, p-values look better than they are. Run the larger number fresh.
+
+**Missing observations.** The difference becomes a range. A loss is reported only if it holds for every possible value of the missing results.
+
+**Coverage.** "A 2, either 4" means that at least one arm passed 4 cases on every trial, and A already passed 2 of them. No single prompt is known to pass all 4, and this is not a limit of the model.
+
+A model name ending in `latest` counts as unknown because the version can change. The scorer cannot check that the setup you entered is true. Confirm a gain on cases you did not use while writing the change.

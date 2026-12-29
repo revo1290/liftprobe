@@ -1,27 +1,27 @@
-# Running LiftProbe in CI
+# Use in CI
 
-Collect paired observations with your existing test runner. The model, dataset, permitted tools, runtime budget and rubric should be pinned. Change one factor. Include failed attempts. Use a trusted test job and sanitized IDs.
+Record paired A and B results with your own test runner, in the [scorer format](../skills/liftprobe/references/measurement.md). Then run:
 
 ```sh
 python3 -I skills/liftprobe/scripts/liftprobe.py runs/paired.json --gate --json > result.json
 ```
 
-| Exit | Meaning | Suggested response |
+| Exit | Meaning | What to do |
 | --- | --- | --- |
-| 0 | Comparable, no observed case or check regression | Check the absolute quality bar independently |
-| 1 | A case or individual check passed less often | Inspect the affected case before adopting the edit |
-| 2 | Invalid invocation or input | Fix collection or file format |
-| 3 | No eligible A/B result | Supply matched, complete, independent trials |
+| 0 | No loss seen | Continue. The cases may still fail in both arms, so keep your normal tests. |
+| 1 | A case, a check or the total got worse, and chance is unlikely to explain it | Do not adopt the change as it is |
+| 2 | Invalid file or options | Fix the places named in the message |
+| 3 | Not comparable, or observations are missing | Match the setups or fill the gaps |
+| 4 | Something got worse, but it could be chance | Rerun that case with more trials |
 
-The gate has zero tolerance. A single noisy loss trips it even when net success rises. Treat that as a review trigger. A gate can return zero when both arms fail every test. Pair it with your existing acceptance tests.
-
-Try the included fixtures. The first exits 1, the second exits 3.
+Any code other than 0 fails the job. To let possible losses through with a warning:
 
 ```sh
-python3 -I skills/liftprobe/scripts/liftprobe.py examples/api.json --gate
-python3 -I skills/liftprobe/scripts/liftprobe.py examples/session.json --gate
+status=0
+python3 -I skills/liftprobe/scripts/liftprobe.py runs/paired.json --gate || status=$?
+if [ "$status" -eq 4 ]; then echo "::warning::Possible regression. Rerun with more trials."; else exit "$status"; fi
 ```
 
-For structured output inspect `next_step`, `blockers`, `comparison.regressed` and `comparison.check_regressions`. For a non-comparable experiment, `comparison` is null. For a session, use `transitions` and `added` and do not try to estimate lift.
+In the JSON, start with `comparison.verdict`, `comparison.losses` and `next_step`. `comparison` is null when the runs cannot be compared, and `blockers` says why.
 
-Only identifiers and derived statuses are needed in a CI report. Do not store sensitive observations in identifiers. Keep the original local data out of issues, build logs and public artifacts.
+The output includes case and check names. Keep private details out of them.
