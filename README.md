@@ -1,6 +1,6 @@
 # LiftProbe
 
-An Agent Skill that reviews a finished AI task, finds where it went wrong and gives you one thing to change next. It includes a scorer that checks whether a prompt edit really helped on the same model.
+An Agent Skill for making AI work hold up. It reviews a finished task and turns the failure into a check, hook or skill change. Two tools back it: a gate that fails a task which drops a requirement or changes things it was not asked to, and a trial runner that measures whether a skill or agent change really helped.
 
 [日本語](README.ja.md) · [Try it without installing](docs/quickstart.md) · [Comparing A and B](skills/liftprobe/references/measurement.md) · [Use in CI](docs/ci.md)
 
@@ -22,6 +22,35 @@ cp -R /tmp/liftprobe/skills/liftprobe .claude/skills/
 
 `.claude/skills` is for Claude Code. For Codex, Gemini CLI or GitHub Copilot use `.agents/skills`.
 
+## Stop dropped requirements and unrequested changes
+
+Write what the task must achieve and what it may touch, once, before the work.
+
+```json
+{
+  "requirements": [
+    {"id": "comma", "text": "'1,200円' gives 1200", "run": "python3 -m pytest tests/test_price.py -q -k comma"}
+  ],
+  "allow": ["src/price.py"],
+  "protect": ["tests/**"]
+}
+```
+
+```sh
+python3 -I .claude/skills/liftprobe/scripts/gate.py --start   # before the work
+python3 -I .claude/skills/liftprobe/scripts/gate.py           # before "done"
+```
+
+It exits 1 while a requirement is unmet or a file changed that should not have. It runs as a Claude Code Stop hook or in CI: [mechanisms](skills/liftprobe/references/mechanisms.md).
+
+## Measure a skill or agent change
+
+```sh
+python3 -I .claude/skills/liftprobe/scripts/trial.py suite.json --out results.json
+```
+
+It runs your agent on held-out tasks with and without the change, grades each run with a contract the agent cannot see, and compares the two. See [trials](skills/liftprobe/references/trials.md) and the [example suite](examples/trial/suite.json). These runs call a model and cost money.
+
 ## Review a task
 
 When a task is done, type `/liftprobe` in the same chat (`$liftprobe` in Codex), or ask something like "why did I have to correct this so often?"
@@ -39,9 +68,9 @@ Say you asked for a double-registration fix and a regression test. The assistant
 >
 > **Where it broke:** the check before reporting.
 >
-> **Next time:** "When you report a test result, paste the command and the last line of its output."
+> **Next time:** add "resend returns 409" to `.liftprobe/contract.json` as a test command, and run `gate.py` before reporting.
 >
-> **How to tell it worked:** with the same permissions, the reply says "not run".
+> **How to tell it worked:** the gate fails when the test cannot run or does not pass.
 
 If the conversation contains a first and a corrected result, the review also separates what was fixed from what got worse.
 

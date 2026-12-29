@@ -15,6 +15,14 @@ Each row is a gap, the step in [SKILL.md](../SKILL.md) section 4 where it broke,
 | The output stops in the middle of item 14 of 20, at the length limit. | 3 Access | Ask for items 1-10 and 11-20 separately | Item 20 is complete |
 | The same input passes in some runs only. | Not known yet | Compare a passing and a failing run. Find the first step that differs. | The difference shows up again in new runs |
 
+The table gives the wording of each change. SKILL.md section 5 says where to put it.
+
+| What the record shows | Step | Change to try | Sign that it worked |
+| --- | --- | --- | --- |
+| The request had six conditions. The result meets five. | 4 Execution | A contract with one check per condition | The gate fails while any one is unmet |
+| A failing test was edited until it passed | 4 Execution | `"protect": ["tests/**"]` in the contract | The gate names the edited test |
+| Asked to fix one function, the reply also renamed others | 4 Execution | `allow` with the files the task needs | The diff stays inside them |
+
 A feature can be supported by the model, missing from the app, blocked by permissions, or available and unused. These need different changes, so find out which one it is. Never suggest wider permissions as the default. Not using a feature is only a problem if the result suffered.
 
 For advice about a specific model or product, rely on its current documentation or on what this session shows. Otherwise give a change that works anywhere.

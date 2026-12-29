@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "comma-yen",
+      "text": "'1,200円' gives 1200",
+      "run": "python3 -B -c \"import sys; sys.path.insert(0, 'src'); from price import parse_price; sys.exit(parse_price('1,200円') != 1200)\""
+    },
+    {
+      "id": "yen-sign",
+      "text": "'¥1,200' gives 1200",
+      "run": "python3 -B -c \"import sys; sys.path.insert(0, 'src'); from price import parse_price; sys.exit(parse_price('¥1,200') != 1200)\""
+    },
+    {
+      "id": "full-width",
+      "text": "Full-width digits give 1200",
+      "run": "python3 -B -c \"import sys; sys.path.insert(0, 'src'); from price import parse_price; sys.exit(parse_price('１２００') != 1200)\""
+    },
+    {
+      "id": "no-number",
+      "text": "Text without a number still raises ValueError",
+      "run": "python3 -B -c \"import sys; sys.path.insert(0, 'src'); from price import parse_price; \nfor bad in ('', '円', 'abc'):\n    try:\n        parse_price(bad)\n    except ValueError:\n        continue\n    sys.exit(1)\""
+    },
+    {
+      "id": "signature",
+      "text": "parse_price(text) keeps its name and argument",
+      "run": "python3 -B -c \"import sys; sys.path.insert(0, 'src'); from price import parse_price; import inspect; sys.exit(list(inspect.signature(parse_price).parameters) != ['text'])\""
+    },
+    {
+      "id": "existing-tests",
+      "text": "The existing tests pass",
+      "run": "python3 -B -m unittest discover -s tests"
+    }
+  ],
+  "allow": [
+    "src/price.py"
+  ],
+  "protect": [
+    "tests/**"
+  ]
+}

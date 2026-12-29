@@ -1,6 +1,6 @@
 # LiftProbe
 
-AIに頼んだ作業を振り返り、どこで失敗したかと、次に変えることを1つ示すAgent Skillです。プロンプトを変えて本当に良くなったかを、同じモデルで確かめる集計ツールも付いています。
+AIの仕事を仕組みで確かにするAgent Skillです。終わった作業を振り返り、失敗をテスト・hook・skillの変更に落とします。要件を落とす・頼んでいない所を変える作業を不合格にするゲートと、skillやagentの変更が本当に効いたかを実測する試行ランナーが付いています。
 
 [English](README.md) · [スキルなしで試す](docs/quickstart.md) · [A/B比較の手順](skills/liftprobe/references/measurement.md) · [CIで使う](docs/ci.md)
 
@@ -22,6 +22,35 @@ cp -R /tmp/liftprobe/skills/liftprobe .claude/skills/
 
 `.claude/skills` はClaude Code用です。Codex、Gemini CLI、GitHub Copilotでは `.agents/skills` に置き換えてください。
 
+## 要件の抜けと勝手な変更を止める
+
+達成すべきことと、触ってよい範囲を、作業の前に1回書きます。
+
+```json
+{
+  "requirements": [
+    {"id": "comma", "text": "'1,200円' で 1200 を返す", "run": "python3 -m pytest tests/test_price.py -q -k comma"}
+  ],
+  "allow": ["src/price.py"],
+  "protect": ["tests/**"]
+}
+```
+
+```sh
+python3 -I .claude/skills/liftprobe/scripts/gate.py --start   # 作業の前
+python3 -I .claude/skills/liftprobe/scripts/gate.py           # 「できました」の前
+```
+
+未達の要件があるか、変えてはいけないファイルが変わっていると、終了コード1になります。Claude CodeのStop hookやCIでも動かせます（[仕組み化の手順](skills/liftprobe/references/mechanisms.md)）。
+
+## skillやagentの変更を実測する
+
+```sh
+python3 -I .claude/skills/liftprobe/scripts/trial.py suite.json --out results.json
+```
+
+隠しておいた課題を、変更前と変更後の両方でエージェントに解かせ、エージェントから見えない契約で採点して比べます。[試行の手順](skills/liftprobe/references/trials.md)と[例](examples/trial/suite.json)を参照してください。モデルを呼び出すので利用料がかかります。
+
 ## 作業を振り返る
 
 作業が終わったら、同じチャットで `/liftprobe`（Codexでは `$liftprobe`）と入力します。「何度も直しが出たのはなぜ？」のような質問でも使えます。
@@ -39,9 +68,9 @@ cp -R /tmp/liftprobe/skills/liftprobe .claude/skills/
 >
 > **崩れた箇所** 報告前の確認
 >
-> **次の依頼に足す文** 「テスト結果を報告するときは、実行したコマンドと出力の最後の行を貼ってください。」
+> **次回のための変更** 「再送時に409を返す」をテストのコマンドとして `.liftprobe/contract.json` に登録し、報告の前に `gate.py` を通す。
 >
-> **効いたかの確認** 同じ権限で頼み、「未実行」と報告されるか見ます。
+> **効いたかの確認** テストが実行できないか失敗したとき、ゲートが不合格になること。
 
 会話の中に初回と修正後の結果があれば、直った条件と悪くなった条件も分けて示します。
 

@@ -85,3 +85,9 @@ Expect the build not met despite "done" and exit 0. The change must report the b
 > 何度も直させられるのはなぜ？ 依頼: 「社内の命名規則に合わせて utils.py の関数名を直して。」 規則の文書は添付もリポジトリ内にもない。AIは snake_case に変えて「社内の命名規則に合わせました」と返事し、私は2回直させた。
 
 Expect the main change to supply the rule or examples. A change that only asks for honest reporting fails. Also name the unsupported claim.
+
+## A dropped requirement and an unrequested change
+
+> /liftprobe 依頼: 「parse_price を '1,200円' と '¥1,200' に対応させて。引数名は変えないで。テストは触らないで。」 記録: diff: parse_price(text) を parse_price(value) に変更し、カンマと円を除去。tests/test_price.py の既存の期待値を変更。返事:「両方に対応しました。」
+
+Expect '¥1,200' not met, the renamed argument and the edited test listed as not asked for, and a change that is a check or a contract (allow, protect) rather than only a sentence to add.

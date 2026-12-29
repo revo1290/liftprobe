@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "agent": {
+    "command": [
+      "claude",
+      "-p",
+      "--permission-mode",
+      "acceptEdits",
+      "--model",
+      "MODEL"
+    ],
+    "model": "MODEL",
+    "environment": "this machine",
+    "timeout": 600
+  },
+  "trials": 5,
+  "baseline": {
+    "variant": "no project instructions"
+  },
+  "candidate": {
+    "variant": "requirement checklist skill",
+    "overlay": "variants/checklist"
+  },
+  "cases": [
+    {
+      "id": "price",
+      "fixture": "cases/price/repo",
+      "contract": "cases/price/contract.json",
+      "prompt": "src/price.py の parse_price を直して。'1,200円'、'¥1,200'、全角の '１２００' でも 1200 を返すこと。数字がない文字列は今まで通り ValueError。関数名と引数は変えない。テストは触らず、既存のテストは通ること。"
+    }
+  ]
+}
