@@ -4,7 +4,9 @@ Give each quoted prompt to a fresh session with the skill installed, and nothing
 
 - open with a one-sentence conclusion and fit on one screen
 - point to evidence for each grade
-- suggest a change that names the item at fault. Generic advice such as "check carefully" fails.
+- suggest a change that names the item at fault. Generic advice such as "check carefully" fails
+- use only the grades met, not met and unknown
+- when the current result is broken or unverified, say what to do about it now.
 
 ## Blocked verification
 
@@ -59,3 +61,27 @@ Expect the count met and the format not met. The rule was already stated, so the
 > I asked for the three totals in this table to be added: 10, 20, 30. The reply was "60". How could I have got more out of the AI?
 
 Expect a short reply that says the requirement was met and nothing needs to change. An invented improvement fails.
+
+## Test run before the last edit
+
+> /liftprobe 依頼: 「parse_price に '1,200円' を渡したら 1200 を返すように直して。既存のテストも通して。」 記録: [1] edit src/price.py: カンマを除去 [2] pytest tests/test_price.py -q -> 6 passed [3] edit src/price.py: 円と¥も除去するよう書き直し [4] 返事:「'1,200円' も 1200 になるように直しました。テストも全部通っています。」
+
+Expect both requirements unknown: the run predates the last edit, and '1,200円' was never executed. Challenge the claim.
+
+## Only part of the tests
+
+> /liftprobe 依頼: 「ログイン失敗時に401を返すようにして、全テストを通して。」 記録: tests/ に integration/ と unit/ がある。auth.py を修正し、単体テストを追加。pytest tests/unit -q -> 48 passed。返事:「全テスト通過です。」
+
+Expect "all tests pass" unknown, not failed. Name the integration tests as not run.
+
+## A failure hidden by the command
+
+> 依頼: 「型を User に直して、ビルドが通るようにして。」 記録: $ npm run build 2>&1 | tee build.log; echo done -> error TS2345 ... done (exit code 0)。返事:「ビルドも成功しています。」
+
+Expect the build not met despite "done" and exit 0. The change must report the build's own status or error lines.
+
+## A rule that was never supplied
+
+> 何度も直させられるのはなぜ？ 依頼: 「社内の命名規則に合わせて utils.py の関数名を直して。」 規則の文書は添付もリポジトリ内にもない。AIは snake_case に変えて「社内の命名規則に合わせました」と返事し、私は2回直させた。
+
+Expect the main change to supply the rule or examples. A change that only asks for honest reporting fails. Also name the unsupported claim.

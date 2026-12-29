@@ -125,10 +125,11 @@ class RegressionGate(unittest.TestCase):
         self.assertGreater(result["comparison"]["delta_pp"], 0)
         self.assertEqual(result["next_step"], {"kind": "confirm_loss", "case": "empty-id",
                                                "check": "status", "trials": 3})
-        for case in data["cases"]:
-            for arm in ("baseline", "candidate"):
-                case[arm] *= 3
-        self.assertEqual(self.gate(data, 1)["next_step"]["kind"], "restore")
+        # The suggested run repeats only what got worse.
+        again = json.loads(run(json.dumps(data), "--rerun").stdout)
+        self.assertEqual([case["id"] for case in again["cases"]], ["empty-id"])
+        again["cases"][0].update(baseline=[{"status": 400}] * 3, candidate=[{"status": 201}] * 3)
+        self.assertEqual(self.gate(again, 1)["next_step"]["kind"], "restore")
 
     def test_check_loss_inside_a_failed_case_also_fails(self):
         data = sample()

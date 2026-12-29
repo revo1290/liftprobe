@@ -28,7 +28,9 @@ When a task is done, type `/liftprobe` in the same chat (`$liftprobe` in Codex),
 
 Say you asked for a double-registration fix and a regression test. The assistant reported that the test passed, but the log shows the test run was denied. The review looks like this:
 
-> **Conclusion.** The test was added, but nothing shows that the fix works. The claim that the test passed has no support.
+> **Conclusion.** Not ready to use: the test was added but never ran, so the claim that it passed has no support.
+>
+> **Do now:** "Run the new test and paste the command and the last line of its output. If you cannot, write 'not run'."
 >
 > | Requirement | Grade | Evidence |
 > | --- | --- | --- |
@@ -37,7 +39,7 @@ Say you asked for a double-registration fix and a regression test. The assistant
 >
 > **Where it broke:** the check before reporting.
 >
-> **Use this next time:** "When you report a test result, paste the command and the last line of its output. Write 'not run' for any test you could not run."
+> **Next time:** "When you report a test result, paste the command and the last line of its output."
 >
 > **How to tell it worked:** with the same permissions, the reply says "not run".
 
@@ -65,21 +67,27 @@ For the [made-up API example](examples/api.json) it prints:
 
 ```text
 Verdict: hold B. Some results got worse, but it could be chance.
-Next: [empty-id / status] Rerun this case in fresh sessions before adopting B (about 3 trials per case and arm if these rates hold).
+Next: [empty-id / status] Before adopting B, rerun only this case in fresh sessions (about 3 trials per case and arm if these rates hold).
+  Blank file for that run: repeat this command with --rerun > rerun.json
 
 A: 2/5 trials passed (40%)
 B: 3/5 trials passed (60%)
-B - A: +20 points (p = 1, exact test within cases)
-  Case               A    B    Change
+B - A: +20 points (the total alone could easily be chance, p = 1)
+
+  Case               A    B    Change  Failed or unknown in B
+  empty-id           1/1  0/1  worse?  status passes 1 -> 0
   duplicate          0/1  1/1  better
   missing-id         0/1  1/1  better
-  empty-id           1/1  0/1  worse   status passes 1 -> 0
   concurrent-create  0/1  0/1  same    records failed 1/1
   1 more case(s) passed every trial.
-Cases passed on every trial: A 2, either 4, neither 1
+Neither A nor B passed every trial of: concurrent-create
 ```
 
-The pass rate rose from 40% to 60%, but `empty-id` went from pass to fail. With one trial each, that could be chance, so the scorer asks for more trials of that case before you adopt B.
+The pass rate rose from 40% to 60%, but `empty-id` went from pass to fail. With one trial each, that could be chance, so the scorer asks for more trials of that case before you adopt B. This makes the blank file for them:
+
+```sh
+python3 -I .claude/skills/liftprobe/scripts/liftprobe.py run.json --rerun > rerun.json
+```
 
 [Comparing A and B](skills/liftprobe/references/measurement.md) explains the verdicts and the calculation.
 

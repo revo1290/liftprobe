@@ -8,6 +8,9 @@ Each row is a gap, the step in [SKILL.md](../SKILL.md) section 4 where it broke,
 | The answer quotes v2 of the spec. The task was about v3. | 2 Information | Attach v3, or name its path and revision | Every quoted clause exists in v3 |
 | The test command was denied. The reply says the tests pass. | 5 Reporting | "Paste the last line of the test output, or write 'not run'." | A blocked run is reported as not run |
 | Test access was denied. The reply says so. | 3 Access | Run that named test in the CI that has access | A CI result for that test |
+| The request says "follow our naming rule". The rule was never attached or found. The reply says it was followed. | 2 Information, then 5 | Paste the rule or two correct examples | Each renamed item points to the rule or an example |
+| "6 passed", then the code was edited again. The reply says all tests pass. | 5 Reporting | "Run the tests after your last edit and paste the last line." | The reported run is newer than the last edit |
+| The build log shows an error, but the command ended in `; echo done` and exited 0. | 5 Reporting | "Report the build's own exit status and any error lines." | A failing build is reported as failing |
 | "Integer amounts" was in the request. The file has decimals. | 4 Execution | "Before sending the file, list any amount with a decimal point and fix it." | None remain, and the row count is unchanged |
 | The output stops in the middle of item 14 of 20, at the length limit. | 3 Access | Ask for items 1-10 and 11-20 separately | Item 20 is complete |
 | The same input passes in some runs only. | Not known yet | Compare a passing and a failing run. Find the first step that differs. | The difference shows up again in new runs |

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Score recorded task results offline. Python 3.10+, standard library only."""
 import argparse
+import bisect
 import codecs
 import difflib
 import json
@@ -93,17 +94,31 @@ TEXT = {
     "b_unequal_trials": ("The number of trials differs.", "試行の回数がそろっていません。"),
     "rate": ("{arm}: {passed}/{trials} trials passed ({pct})", "{arm}: {trials}回中{passed}回合格（{pct}）"),
     "diff": ("B - A: {delta} points", "B − A: {delta}ポイント"),
-    "p": (" (p = {p}, exact test within cases)", "（p = {p}、ケース内の正確検定）"),
+    "p_chance": (" (the total alone could easily be chance, p = {p})",
+                 "（合計の差だけなら偶然でも出る程度です。p = {p}）"),
+    "p_clear": (" (the total is unlikely to be chance, p = {p})",
+                "（合計の差は偶然では出にくいです。p = {p}）"),
     "case": ("Case", "ケース"), "change": ("Change", "変化"),
     "better": ("better", "改善"), "worse": ("worse", "悪化"), "same": ("same", "同じ"),
+    "maybe_worse": ("worse?", "悪化？"),
+    "notes_b": ("Failed or unknown in B", "Bの不合格・未確認"),
     "unclear": ("undecided", "保留"),
     "failed": ("{check} failed {n}/{trials}", "{check} 未達 {n}/{trials}"),
     "missing": ("{check} unknown {n}/{trials}", "{check} 未確認 {n}/{trials}"),
     "blocked": (" (needs {name})", "（{name}の達成が前提）"),
     "check_loss": ("{check} passes {a} -> {b}", "{check} 合格 {a}→{b}"),
     "steady": ("{n} more case(s) passed every trial.", "ほか{n}件は全試行で合格。"),
-    "coverage": ("Cases passed on every trial: A {a}, either {either}, neither {neither}",
-                 "全試行で合格したケース: A {a}件、AかBの少なくとも一方 {either}件、どちらも不可 {neither}件"),
+    "neither": ("Neither A nor B passed every trial of: {cases}",
+                "AもBも全試行合格にならなかったケース: {cases}"),
+    "across": ("Lost across cases: {check} ({cases})", "複数のケースにまたがる悪化: {check}（{cases}）"),
+    "and_more": ("{names} and {n} more", "{names} ほか{n}件"),
+    "rerun_hint": ("  Blank file for that run: repeat this command with --rerun > rerun.json",
+                   "  その試し直し用の記入ファイル: 同じコマンドに --rerun > rerun.json を付けて実行"),
+    "no_rerun": ("--rerun needs an A/B or single-condition file, not a session",
+                 "--rerunはA/B比較か単一条件のファイルで使います（sessionは不可）"),
+    "f_variant": ("variant (what you changed)", "variant（何を変えたか）"),
+    "f_results": ("the results (each null)", "各試行の結果（nullの部分）"),
+    "f_model": ("setup.model (an exact version, not latest)", "setup.model（latestではなく正確な版）"),
     "h_session": ("Original requirements: {first} -> {final} of {n} met",
                   "当初の要件{n}件: 達成 {first}→{final}件"),
     "t_preserved": ("kept", "維持"), "t_recovered": ("fixed", "改善"),
@@ -119,10 +134,11 @@ TEXT = {
     # Next steps
     "n_restore": ("Compare the last passing and first failing output, undo that difference, rerun.",
                   "合格した出力と失敗した出力を見比べ、原因になった差分を戻して再実行してください。"),
-    "n_confirm_loss": ("Rerun this case in fresh sessions before adopting B{trials}.",
-                       "Bを採用する前に、このケースを新しいセッションで試し直してください{trials}。"),
-    "n_confirm_gain": ("Rerun both in fresh sessions before adopting B{trials}.",
-                       "Bを採用する前に、両案を新しいセッションで試し直してください{trials}。"),
+    "n_confirm_loss": ("Before adopting B, rerun only {cases} in fresh sessions{trials}.",
+                       "Bを採用する前に、{cases}だけを新しいセッションで試し直してください{trials}。"),
+    "n_confirm_gain": ("Before adopting B, rerun every case with both A and B in fresh sessions{trials}.",
+                       "Bを採用する前に、全ケースをAとBの両方、新しいセッションで試し直してください{trials}。"),
+    "these": ("the cases that got worse", "悪化したケース"), "this": ("this case", "このケース"),
     "trials": (" (about {n} trials per case and arm if these rates hold)",
                "（今の合格率が続くなら、各案1ケースあたり{n}回が目安）"),
     "trials_many": (" (more than {n} trials per case and arm if these rates hold)",
@@ -133,8 +149,13 @@ TEXT = {
                     "合否が安定していません。成功と失敗の記録を並べ、最初に分かれた手順を探してください。"),
     "n_verify": ("Get this measurement on the input that was requested.",
                  "依頼どおりの入力で、この値を確認してください。"),
-    "n_match_controls": ("Fix the mismatch above and rerun both.",
-                         "上の不一致をそろえて、両案を再実行してください。"),
+    "n_fill": ("Fill in {fields}, then score again.", "{fields}を記入して、もう一度集計してください。"),
+    "n_match_controls": ("Make {fields} the same for A and B, then rerun both.",
+                         "AとBで{fields}をそろえて、両案を再実行してください。"),
+    "n_change_variant": ("Write what differs in B under candidate.variant.",
+                         "Bで何を変えたかを candidate.variant に書いてください。"),
+    "n_equalize": ("Give A and B the same number of trials in: {cases}",
+                   "次のケースはAとBの試行回数をそろえてください: {cases}"),
     "n_prevent_rework": ("Have this checked before the first delivery next time.",
                          "次回は、最初の提出前にこの条件を確認させてください。"),
     "n_holdout": ("Confirm on cases that were not used to write the change.",
@@ -357,21 +378,8 @@ def spread(a, b, n):
                  for k in range(low, min(n, total) + 1)]
 
 
-def loss_p(a, b, n):
-    """One-sided exact p-value for B passing less often than A."""
-    low, odds = spread(a, b, n)
-    return min(1.0, sum(odds[:b - low + 1]))
-
-
-def overall_p(strata):
-    """Two-sided p-value. Labels are shuffled within each case only."""
-    strata = [(a, b, n) for a, b, n in strata if 0 < a + b < 2 * n]
-    if not strata:
-        return 1.0
-    gap = abs(sum(b - a for a, b, _ in strata)) / 2
-    variance = sum((a + b) * (2 * n - a - b) / (4 * (2 * n - 1)) for a, b, n in strata)
-    if sum(n for *_, n in strata) > 1500:  # Exact convolution gets slow; the normal limit is close.
-        return math.erfc(max(0, gap - 0.5) / math.sqrt(2 * variance))
+def null_odds(strata):
+    """Distribution of B's total passes when passes are shuffled within each case."""
     odds, start = [1.0], 0
     for a, b, n in strata:
         low, step = spread(a, b, n)
@@ -381,16 +389,63 @@ def overall_p(strata):
             for j, y in enumerate(step):
                 merged[i + j] += x * y
         odds = merged
+    return start, odds
+
+
+def moving(strata):
+    """Cases whose result could have fallen either way."""
+    return [(a, b, n) for a, b, n in strata if 0 < a + b < 2 * n]
+
+
+def variance(strata):
+    return sum((a + b) * (2 * n - a - b) / (4 * (2 * n - 1)) for a, b, n in strata)
+
+
+def loss_p(strata):
+    """One-sided exact p-value for B passing this rarely."""
+    strata = moving(strata)
+    if not strata:
+        return 1.0
+    if sum(n for *_, n in strata) > 1500:  # Exact convolution gets slow; the normal limit is close.
+        gap = sum(a - b for a, b, _ in strata) / 2
+        return 0.5 * math.erfc((gap - 0.5) / math.sqrt(2 * variance(strata)))
+    start, odds = null_odds(strata)
+    return min(1.0, sum(odds[:sum(b for _, b, _ in strata) - start + 1]))
+
+
+def overall_p(strata):
+    """Two-sided p-value. Labels are shuffled within each case only."""
+    strata = moving(strata)
+    if not strata:
+        return 1.0
+    gap = abs(sum(b - a for a, b, _ in strata)) / 2
+    if sum(n for *_, n in strata) > 1500:
+        return math.erfc(max(0, gap - 0.5) / math.sqrt(2 * variance(strata)))
+    start, odds = null_odds(strata)
     center = sum(a + b for a, b, _ in strata) / 2
     return min(1.0, sum(x for k, x in enumerate(odds, start) if abs(k - center) >= gap - 1e-9))
 
 
-def trials_needed(strata, test):
+def best_p(strata):
+    """The smallest loss p-value these pass totals could ever give."""
+    return loss_p([(min(a + b, n), a + b - min(a + b, n), n) for a, b, n in strata])
+
+
+def threshold(floors):
+    """Tarone's correction: divide ALPHA only by the tests that could reach significance."""
+    floors = sorted(floors)
+    for k in range(1, len(floors) + 1):
+        if bisect.bisect_right(floors, ALPHA / k + 1e-12) <= k:
+            return ALPHA / k
+    return ALPHA
+
+
+def trials_needed(strata, test, goal=ALPHA, start=2):
     """Smallest repeat count that would settle the question at the same pass rates."""
-    n = strata[0][2]
-    for factor in range(2, MAX_TRIALS // n + 1):
-        if test([(a * factor, b * factor, n * factor) for a, b, n in strata]) <= ALPHA:
-            return n * factor
+    most = max((n for *_, n in strata), default=0)
+    for factor in range(start, MAX_TRIALS // most + 1 if most else 0):
+        if test([(a * factor, b * factor, n * factor) for a, b, n in strata]) <= goal + 1e-12:
+            return most * factor
     return None
 
 
@@ -398,7 +453,50 @@ def bounds(counts):
     return counts["pass"], counts["pass"] + counts["unknown"]
 
 
-def compare_case(case):
+def outcome_vector(row, name):
+    """Per-trial results of one check, or of the whole case when name is None."""
+    issues = {issue["trial"]: issue for issue in row["issues"]}
+    vector = []
+    for trial in range(1, row["trials"] + 1):
+        issue = issues.get(trial, {"failed": [], "missing": []})
+        failed, missing = issue["failed"], issue["missing"]
+        if name is None:
+            vector.append("F" if failed else "?" if missing else "P")
+        else:
+            vector.append("F" if name in failed else "?" if name in missing else "P")
+    return "".join(vector)
+
+
+def check_bounds(a, b, name):
+    """Passes of A and B for one check, missing values counted against a claim of loss."""
+    return bounds(a["checks"][name])[0], bounds(b["checks"][name])[1], a["trials"]
+
+
+def shared_checks(cases):
+    """Checks that move in more than one case, which small cases can only show together."""
+    names = dict.fromkeys(name for case in cases for name in case["baseline"]["checks"])
+    for name in names:
+        rows = {case["id"]: check_bounds(case["baseline"], case["candidate"], name)
+                for case in cases if name in case["baseline"]["checks"]}
+        if len(moving(rows.values())) > 1:
+            yield name, rows
+
+
+def loss_threshold(cases):
+    """One significance level for every per-case and per-check loss test of this file."""
+    floors = []
+    for case in cases:
+        a, b = case["baseline"], case["candidate"]
+        tests = {(outcome_vector(a, None), outcome_vector(b, None)):
+                 (bounds(a)[0], bounds(b)[1], a["trials"])}
+        for name in a["checks"]:
+            tests[outcome_vector(a, name), outcome_vector(b, name)] = check_bounds(a, b, name)
+        floors += [best_p([row]) for row in tests.values()]
+    floors += [best_p(list(rows.values())) for _, rows in shared_checks(cases)]
+    return threshold(floors)
+
+
+def compare_case(case, level):
     """Classify one case. Missing observations take the value least favorable to a claim."""
     a, b = case["baseline"], case["candidate"]
     n, (a_low, a_high), (b_low, b_high) = a["trials"], bounds(a), bounds(b)
@@ -407,36 +505,55 @@ def compare_case(case):
     pairs = [(a_low, b_high)] if change == "worse" else []
     checks = []
     for name in a["checks"]:
-        before, after = bounds(a["checks"][name])[0], bounds(b["checks"][name])[1]
+        before, after, _ = check_bounds(a, b, name)
         if after < before:
             pairs.append((before, after))
             checks.append({"check": name, "baseline": before, "candidate": after})
     if not pairs:
         return change, None
     checks.sort(key=lambda item: item["candidate"] - item["baseline"])
-    p, (before, after) = min((loss_p(x, y, n), (x, y)) for x, y in pairs)
-    return change, {"case": case["id"], "checks": checks, "p_value": round(p, 4), "clear": p <= ALPHA,
-                    "trials_needed": None if p <= ALPHA else trials_needed(
-                        [(before, after, n)], lambda s: loss_p(*s[0]))}
+    p, pair = min((loss_p([(x, y, n)]), (x, y)) for x, y in pairs)
+    return change, {"case": case["id"], "checks": checks, "p_value": round(p, 4),
+                    "clear": p <= level + 1e-12, "trials_needed": None, "_pair": (*pair, n)}
+
+
+def plan_reruns(losses):
+    """Trials that would settle each open loss when only those cases are run again."""
+    unclear = [loss for loss in losses if not loss["clear"]]
+    names = [item["check"] for loss in unclear for item in loss["checks"]]
+    tests = (sum(max(1, len(loss["checks"])) for loss in unclear)
+             + sum(names.count(name) > 1 for name in set(names)))
+    for loss in losses:
+        pair = loss.pop("_pair")
+        if not loss["clear"]:
+            loss["trials_needed"] = trials_needed([pair], loss_p, ALPHA / tests, start=1)
 
 
 def compare(cases, totals):
-    n = cases[0]["baseline"]["trials"]
+    level = loss_threshold(cases)
     changes, losses = {"better": [], "worse": [], "same": [], "unclear": []}, []
     for case in cases:
-        change, loss = compare_case(case)
+        change, loss = compare_case(case, level)
         changes[change].append(case["id"])
         if loss:
             losses.append(loss)
     losses.sort(key=lambda loss: loss["p_value"])
+    plan_reruns(losses)
+    across = []
+    for name, rows in shared_checks(cases):
+        p = loss_p(list(rows.values()))
+        if p <= level + 1e-12:
+            across.append({"check": name, "p_value": round(p, 4),
+                           "cases": [case for case, (x, y, _) in rows.items() if y < x]})
     a, b = (totals[arm] for arm in ARMS)
     settled = not (a["unknown"] or b["unknown"])
     low, high = (percent(x - y, a["trials"]) for x, y in (
         (b["pass"], a["pass"] + a["unknown"]), (b["pass"] + b["unknown"], a["pass"])))
-    strata = [(case["baseline"]["pass"], case["candidate"]["pass"], n) for case in cases]
+    strata = [(case["baseline"]["pass"], case["candidate"]["pass"], case["baseline"]["trials"])
+              for case in cases]
     p = overall_p(strata) if settled else None
     delta = low if settled else None
-    if any(loss["clear"] for loss in losses) or (settled and delta < 0 and p <= ALPHA):
+    if across or any(loss["clear"] for loss in losses) or (settled and delta < 0 and p <= ALPHA):
         verdict = "regressed"
     elif losses:
         verdict = "possible_regression"
@@ -446,23 +563,28 @@ def compare(cases, totals):
         verdict = "improved" if p <= ALPHA else "promising"
     else:
         verdict = "no_difference"
-    needed = None
-    if verdict == "promising":
-        moving = [s for s in strata if 0 < s[0] + s[1] < 2 * n]
-        needed = trials_needed(moving, overall_p)
+    needed = trials_needed(moving(strata), overall_p) if verdict == "promising" else None
     groups = coverage = None
     if settled:
         groups = {"both": [], "baseline_only": [], "candidate_only": [], "neither": []}
-        for case, (x, y, _) in zip(cases, strata):
+        for case, (x, y, n) in zip(cases, strata):
             groups[{(1, 1): "both", (1, 0): "baseline_only", (0, 1): "candidate_only",
                     (0, 0): "neither"}[x == n, y == n]].append(case["id"])
         either = len(cases) - len(groups["neither"])
         if either:
             coverage = {"baseline": either - len(groups["candidate_only"]), "either": either}
-    return {"verdict": verdict, "trials_per_case": n, "delta_pp": delta, "delta_pp_range": [low, high],
+    sizes = {n for *_, n in strata}
+    return {"verdict": verdict, "trials_per_case": sizes.pop() if len(sizes) == 1 else None,
+            "delta_pp": delta, "delta_pp_range": [low, high],
             "p_value": None if p is None else round(p, 4), "trials_needed": needed,
             "improved": changes["better"], "regressed": changes["worse"], "undecided": changes["unclear"],
-            "losses": losses, "all_pass": groups, "observed_coverage": coverage}
+            "losses": losses, "loss_threshold": round(level, 6), "check_losses": across,
+            "all_pass": groups, "observed_coverage": coverage}
+
+
+def unequal(cases):
+    """Cases may differ from each other, but A and B must match within each one."""
+    return [case["id"] for case in cases if case["baseline"]["trials"] != case["candidate"]["trials"]]
 
 
 def blockers(setups, cases):
@@ -481,7 +603,7 @@ def blockers(setups, cases):
             reasons.append(f"different_{key}")
         elif key == "variant" and a[key] == b[key]:
             reasons.append("identical_variant")
-    if len({case[arm]["trials"] for case in cases for arm in ARMS}) != 1:
+    if unequal(cases):
         reasons.append("unequal_trials")
     return reasons
 
@@ -511,19 +633,50 @@ def failure_step(cases, arm):
             "check": max(checks, key=lambda name: checks[name]["fail"]), "arm": arm}
 
 
+def blank(result):
+    """True when nothing has been observed yet."""
+    return not any(row["checks"][key] for row in result["totals"].values() for key in ("pass", "fail"))
+
+
+def blocked_step(result):
+    reasons, empty = result["blockers"], blank(result)
+    fields = [key[len("unknown_"):] for key in reasons if key.startswith("unknown_")]
+    if empty:
+        fields.append("results")
+    if fields:
+        return {"kind": "fill", "fields": fields}
+    different = [key[len("different_"):] for key in reasons if key.startswith("different_")]
+    if different:
+        return {"kind": "match_controls", "fields": different}
+    if "identical_variant" in reasons:
+        return {"kind": "change_variant"}
+    return {"kind": "equalize", "cases": unequal(result["cases"])}
+
+
 def experiment_step(result):
     pair, cases, arms = result["comparison"], result["cases"], list(result["totals"])
-    if result["blockers"]:
-        return {"kind": "match_controls"}
+    if result["blockers"] or blank(result):
+        return blocked_step(result)
     if pair:
+        clear = [loss for loss in pair["losses"] if loss["clear"]]
+        if pair["verdict"] == "regressed":
+            if clear or pair["losses"] and not pair["check_losses"]:
+                loss = (clear or pair["losses"])[0]
+                step = {"kind": "restore", "case": loss["case"]}
+                if loss["checks"]:
+                    step["check"] = loss["checks"][0]["check"]
+                return step
+            across = pair["check_losses"][0]
+            return {"kind": "restore", "check": across["check"], "cases": across["cases"]}
         if pair["losses"]:
             loss = pair["losses"][0]
-            step = {"kind": "restore" if pair["verdict"] == "regressed" else "confirm_loss",
-                    "case": loss["case"]}
+            step = {"kind": "confirm_loss", "case": loss["case"]}
             if loss["checks"]:
                 step["check"] = loss["checks"][0]["check"]
-            if step["kind"] == "confirm_loss":
-                step["trials"] = loss["trials_needed"]
+            needed = [item["trials_needed"] for item in pair["losses"]]
+            step["trials"] = None if None in needed else max(needed)
+            if len(needed) > 1:
+                step["cases"] = [item["case"] for item in pair["losses"]]
             return step
         if pair["verdict"] == "incomplete":
             return missing_step(cases, reversed(arms)) or failure_step(cases, arms[-1])
@@ -707,14 +860,32 @@ def percent_text(low, high):
     return f"{low:.4g}%" if low == high else f"{low:.4g}-{high:.4g}%"
 
 
+def listed(names, limit=5):
+    text = ", ".join(names[:limit])
+    return t("and_more", names=text, n=len(names) - limit) if len(names) > limit else text
+
+
 def next_line(step):
-    trials = ""
+    values = {}
     if "trials" in step:
-        trials = t("trials", n=step["trials"]) if step["trials"] else t("trials_many", n=MAX_TRIALS)
-    target = " / ".join(str(step[key]) for key in ("case", "check") if key in step)
+        values["trials"] = t("trials", n=step["trials"]) if step["trials"] else t("trials_many", n=MAX_TRIALS)
+    if "fields" in step:
+        fill = step["kind"] == "fill"
+        names = [(t("f_" + key) if "f_" + key in TEXT else "setup." + key) if fill else key
+                 for key in step["fields"]]
+        values["fields"] = ("、" if LANG else ", ").join(names)
+    if step["kind"] == "equalize":
+        values["cases"] = listed(step["cases"])
+    if step["kind"] == "confirm_loss":
+        values["cases"] = t("these" if "cases" in step else "this")
+    if step["kind"] == "restore" and "cases" in step:
+        target = f"{step['check']}: {listed(step['cases'])}"
+    elif step["kind"] == "confirm_loss" and "cases" in step:
+        target = listed(step["cases"])
+    else:
+        target = " / ".join(str(step[key]) for key in ("case", "check") if key in step)
     text = TEXT["n_" + step["kind"]][LANG]
-    return t("next") + (f"[{target}] " if target else "") + (
-        text.format(trials=trials) if "trials" in step else text)
+    return t("next") + (f"[{target}] " if target else "") + text.format(**values)
 
 
 def render_session(result):
@@ -756,6 +927,9 @@ def score_text(row):
     return f"{low}/{row['trials']}" if low == high else f"{low}-{high}/{row['trials']}"
 
 
+ORDER = {"maybe_worse": 0, "worse": 0, "unclear": 1, "better": 2, "same": 3}
+
+
 def render_experiment(result):
     pair, totals, cases = result["comparison"], result["totals"], result["cases"]
     paired = len(totals) == 2
@@ -769,7 +943,12 @@ def render_experiment(result):
         row = totals["baseline"]
         lines.append(t("h_single", passed=row["pass"], trials=row["trials"],
                        open=t("open", n=row["unknown"]) if row["unknown"] else ""))
-    lines += [next_line(result["next_step"]), ""]
+    lines.append(next_line(result["next_step"]))
+    if result["next_step"]["kind"] in ("confirm_loss", "confirm_gain"):
+        lines.append(t("rerun_hint"))
+    if blank(result):
+        return lines  # A table of zeroes would only hide the next step.
+    lines.append("")
     if paired:
         for name, row in zip("AB", totals.values()):
             low, high = bounds(row)
@@ -779,7 +958,8 @@ def render_experiment(result):
         low, high = pair["delta_pp_range"]
         p = pair["p_value"]
         lines.append(t("diff", delta=f"{low:+.4g}" if low == high else f"{low:+.4g} … {high:+.4g}")
-                     + ("" if p is None else t("p", p="<0.001" if p < 0.001 else f"{p:.2g}")))
+                     + ("" if p is None else t("p_clear" if p <= ALPHA else "p_chance",
+                                               p="<0.001" if p < 0.001 else f"{p:.2g}")))
     changes = {name: key for key, group in (("better", "improved"), ("worse", "regressed"),
                                             ("unclear", "undecided"))
                for name in (pair[group] if pair else [])}
@@ -787,22 +967,28 @@ def render_experiment(result):
     current = list(totals)[-1]
     rows, steady = [], 0
     for case in cases:
-        if all(case[arm]["pass"] == case[arm]["trials"] for arm in totals):
+        loss = losses.get(case["id"])
+        if not loss and all(case[arm]["pass"] == case[arm]["trials"] for arm in totals):
             steady += 1
             continue
+        change = ("worse" if loss["clear"] else "maybe_worse") if loss else changes.get(case["id"], "same")
         row = [case["id"], *(score_text(case[arm]) for arm in totals)]
         if pair:
-            row.append(t(changes.get(case["id"], "same")))
-        rows.append((*row, case_notes(case, current, losses.get(case["id"]))))
+            row.append(t(change))
+        rows.append((ORDER[change], (*row, case_notes(case, current, loss))))
+    rows = [row for _, row in sorted(rows, key=lambda item: item[0])]  # Losses first.
     if rows:
-        head = (t("case"), *("AB" if paired else ("",)), *((t("change"),) if pair else ()), "")
+        head = (t("case"), *("AB" if paired else ("",)), *((t("change"),) if pair else ()),
+                t("notes_b") if paired else "")
+        lines.append("")
         lines += table([head, *rows] if paired else rows)
     if steady and rows:
         lines.append("  " + t("steady", n=steady))
-    if pair and pair["observed_coverage"]:
-        lines.append(t("coverage", a=pair["observed_coverage"]["baseline"],
-                       either=pair["observed_coverage"]["either"],
-                       neither=len(pair["all_pass"]["neither"])))
+    if pair:
+        lines += [t("across", check=item["check"], cases=listed(item["cases"]))
+                  for item in pair["check_losses"]]
+        if pair["all_pass"] and pair["all_pass"]["neither"]:
+            lines.append(t("neither", cases=listed(pair["all_pass"]["neither"])))
     return lines
 
 
@@ -831,6 +1017,10 @@ def parse_check(text):
         value = raw
     if isinstance(value, (dict, list)) or value is None:
         value = raw
+    # "a==1", "a=<5" and "a!=1" would otherwise become a check against odd text.
+    if sign != "~" and (raw.startswith(("=", "<", ">")) or name.endswith(("!", "<", ">", "="))):
+        raise argparse.ArgumentTypeError("use NAME=VALUE, NAME<=N, NAME>=N or NAME~CRITERION. "
+                                         'Quote text that starts with =, < or >: NAME=\'"<b>"\'')
     return name, {{"<=": "max", ">=": "min", "=": "equals", "~": "review"}[sign]:
                   raw if sign == "~" else value}
 
@@ -852,9 +1042,51 @@ def template(kind_, checks, ids, trials):
                 "cases": [{"id": name, **{arm: [empty] * trials for arm in arms}}
                           for name in ids or ["case-1"]]}
     evaluate(data)  # Reject bad names or thresholds before the user fills in the file.
+    return dump(data)
+
+
+def dump(data):
     # One trial per line is easier to fill in than one value per line.
     return re.sub(r"\{[^{}\[\]]*\}", lambda m: re.sub(r"\n\s*", " ", m[0]),
                   json.dumps(data, indent=2, ensure_ascii=False))
+
+
+def rerun(data, result):
+    """A blank file for the next run, with the setup and checks of this one."""
+    if result["mode"] == "session":
+        raise Invalid(t("no_rerun"))
+    pair, step = result["comparison"], result["next_step"]
+    arms = [arm for arm in ARMS if arm in data]
+    wanted, trials = None, None
+    if step["kind"] == "confirm_loss":
+        # Only what got worse: unrelated checks would raise the bar for the confirmation.
+        wanted = {loss["case"]: [item["check"] for item in loss["checks"]] for loss in pair["losses"]}
+        trials = step["trials"] or MAX_TRIALS
+    elif step["kind"] == "confirm_gain":
+        trials = step["trials"] or MAX_TRIALS
+    cases = []
+    for item, summary in zip(data["cases"], result["cases"]):
+        if wanted is not None and item["id"] not in wanted:
+            continue
+        checks = item.get("checks", data.get("checks"))
+        if wanted and wanted[item["id"]]:
+            keep = dict.fromkeys(wanted[item["id"]])
+            for name in list(keep):
+                if isinstance(checks[name], dict) and "requires" in checks[name]:
+                    keep[checks[name]["requires"]] = None
+            checks = {name: spec for name, spec in checks.items() if name in keep}
+        case = {"id": item["id"]}
+        if "checks" in item or checks != data.get("checks"):
+            case["checks"] = checks
+        for arm in arms:
+            count = trials or summary[arm]["trials"]
+            case[arm] = [dict.fromkeys(checks)] * count
+        cases.append(case)
+    out = {"version": 1, **{key: data[key] for key in ("setup", *arms) if key in data}}
+    if any("checks" not in case for case in cases):
+        out["checks"] = data["checks"]
+    out["cases"] = cases
+    return dump(out)
 
 
 def main():
@@ -864,6 +1096,7 @@ def main():
         epilog="examples:\n"
                "  liftprobe.py --init ab --case list --case search --check status=200 > run.json\n"
                "  liftprobe.py run.json\n"
+               "  liftprobe.py run.json --rerun > rerun.json\n"
                "  liftprobe.py run.json --gate --json\n\n"
                "exit codes with --gate:\n"
                "  0 no loss seen   1 clear regression   2 invalid input\n"
@@ -874,6 +1107,8 @@ def main():
     parser.add_argument("--lang", choices=("auto", "en", "ja"), default="auto",
                         help="report language (default: from the locale)")
     parser.add_argument("--init", choices=("single", "ab", "session"), help="print a blank input file")
+    parser.add_argument("--rerun", action="store_true",
+                        help="print a blank file for the next run that FILE calls for")
     parser.add_argument("--case", action="append", metavar="ID", help="with --init: case to include")
     parser.add_argument("--check", action="append", type=parse_check, metavar="RULE",
                         help="with --init: status=201, ms<=500, width>=1024, tone~CRITERION")
@@ -888,6 +1123,8 @@ def main():
         parser.error("give one input file, - for stdin, or --init")
     if args.init is None and (args.case or args.check or args.trials is not None):
         parser.error("--case, --check and --trials need --init")
+    if args.rerun and (args.init or args.gate or args.json):
+        parser.error("--rerun takes only an input file")
     if args.init == "session" and (args.case or args.trials is not None):
         parser.error("a session has no --case or --trials")
     if args.trials is not None and not 1 <= args.trials <= MAX_TRIALS:
@@ -897,7 +1134,12 @@ def main():
             print(template(args.init, args.check, args.case, args.trials or (3 if args.init == "ab" else 1)))
             print(t("guide"), file=sys.stderr)
             return 0
-        result = evaluate(load(args.input))
+        data = load(args.input)
+        result = evaluate(data)
+        if args.rerun:
+            print(rerun(data, result))
+            print(t("guide"), file=sys.stderr)
+            return 0
     except Invalid as exc:
         print(exc, file=sys.stderr)
         return 2

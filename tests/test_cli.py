@@ -238,7 +238,10 @@ class Verdicts(unittest.TestCase):
     def test_worst_loss_and_most_frequent_failure_come_first(self):
         data = repeated(3, 2, 3, cases=2)
         data["cases"][1]["candidate"] = [{"ok": False}] * 3
-        self.assertEqual(score(data)["next_step"], {"kind": "restore", "case": "c1", "check": "ok"})
+        # Neither case settles it alone once two are tested. Together they do.
+        self.assertEqual(score(data)["next_step"],
+                         {"kind": "restore", "check": "ok", "cases": ["c0", "c1"]})
+        self.assertEqual(score(data)["comparison"]["losses"][0]["case"], "c1")
         single = repeated(2, 2, 3, cases=2)
         del single["candidate"]
         for case in single["cases"]:
@@ -247,6 +250,85 @@ class Verdicts(unittest.TestCase):
         single["cases"][1]["baseline"] = [{"ok": False}] * 3
         step = score(single)["next_step"]
         self.assertEqual((step["kind"], step["case"]), ("repair", "c1"))
+
+
+class ManyCases(unittest.TestCase):
+    def noise(self, cases):
+        """Twenty flaky cases. One of them flips completely by luck."""
+        data = repeated(2, 2, 3, cases=cases)
+        data["cases"][0]["baseline"] = [{"ok": True}] * 3
+        data["cases"][0]["candidate"] = [{"ok": False}] * 3
+        data["cases"][1]["baseline"] = [{"ok": False}] * 3
+        data["cases"][1]["candidate"] = [{"ok": True}] * 3
+        return data
+
+    def test_one_lucky_flip_among_many_cases_is_not_a_clear_loss(self):
+        pair = score(self.noise(20))["comparison"]
+        self.assertEqual(pair["verdict"], "possible_regression")
+        self.assertEqual(pair["losses"][0]["p_value"], 0.05)
+        self.assertFalse(pair["losses"][0]["clear"])
+        self.assertLess(pair["loss_threshold"], 0.05)
+
+    def test_a_large_flip_survives_the_correction(self):
+        data = self.noise(20)
+        data["cases"][0]["baseline"] = [{"ok": True}] * 8
+        data["cases"][0]["candidate"] = [{"ok": False}] * 8
+        self.assertEqual(score(data)["comparison"]["verdict"], "regressed")
+
+    def test_cases_may_have_different_trial_counts(self):
+        data = repeated(3, 3, 3, cases=2)
+        data["cases"][1] = {"id": "again", "baseline": [{"ok": True}] * 8,
+                            "candidate": [{"ok": False}] * 8}
+        pair = score(data)["comparison"]
+        self.assertEqual((pair["verdict"], pair["trials_per_case"]), ("regressed", None))
+        data["cases"][1]["candidate"].pop()
+        result = score(data)
+        self.assertEqual(result["blockers"], ["unequal_trials"])
+        self.assertEqual(result["next_step"], {"kind": "equalize", "cases": ["again"]})
+
+    def test_a_small_drop_in_every_case_adds_up(self):
+        pair = score(repeated(3, 2, 3, cases=8))["comparison"]
+        self.assertFalse(any(loss["clear"] for loss in pair["losses"]))
+        self.assertEqual(pair["check_losses"][0]["check"], "ok")
+        self.assertEqual(len(pair["check_losses"][0]["cases"]), 8)
+
+
+class NextRun(unittest.TestCase):
+    def test_blank_file_says_what_to_fill_in(self):
+        made = subprocess.run([sys.executable, "-I", str(CLI), "--init", "ab"], capture_output=True,
+                              text=True, encoding="utf-8", timeout=10).stdout
+        step = score(json.loads(made))["next_step"]
+        self.assertEqual(step["fields"], ["model", "environment", "budget", "variant", "results"])
+        text = run(made, "--lang", "ja").stdout
+        self.assertIn("記入して", text)
+        self.assertNotIn("0-3", text)
+
+    def test_mismatched_setup_names_the_field(self):
+        step = score(sample("unmatched"))["next_step"]
+        self.assertEqual(step, {"kind": "match_controls", "fields": ["model"]})
+
+    def test_rerun_keeps_the_prerequisite_of_a_lost_check(self):
+        data = repeated(3, 3, 3)
+        data["checks"] = {"rows": True, "ms": {"max": 5, "requires": "rows"}, "other": True}
+        for arm, ms in (("baseline", 1), ("candidate", 9)):
+            data["cases"][0][arm] = [{"rows": True, "ms": ms, "other": True}]
+        again = json.loads(run(json.dumps(data), "--rerun").stdout)
+        case = again["cases"][0]
+        self.assertEqual(list(case["checks"]), ["rows", "ms"])
+        self.assertEqual(case["candidate"], [{"rows": None, "ms": None}] * 3)
+        self.assertEqual(again["setup"], data["setup"])
+
+    def test_rerun_of_a_promising_change_keeps_every_case(self):
+        data = repeated(1, 2, 3, cases=2)
+        again = json.loads(run(json.dumps(data), "--rerun").stdout)
+        needed = score(data)["next_step"]["trials"]
+        self.assertEqual([len(case["candidate"]) for case in again["cases"]], [needed, needed])
+        self.assertEqual(again["checks"], {"ok": True})
+
+    def test_rerun_rejects_a_session(self):
+        output = run(json.dumps(sample("session")), "--rerun")
+        self.assertEqual(output.returncode, 2)
+        self.assertNotIn("Traceback", output.stderr)
 
 
 class Template(unittest.TestCase):
@@ -285,6 +367,14 @@ class Template(unittest.TestCase):
                                   capture_output=True, timeout=10,
                                   env={**os.environ, "PYTHONIOENCODING": "cp932"})
             self.assertEqual(json.loads(made.stdout.decode("utf-8"))["cases"][0]["id"], name)
+
+    def test_mistyped_operators_are_rejected(self):
+        for rule in ("status==201", "ms=<500", "ms<==5", "status!=201", "a=>1"):
+            output = self.init("--init", "ab", "--check", rule)
+            self.assertEqual(output.returncode, 2, rule)
+        output = self.init("--init", "ab", "--check", 'tag="<b>"', "--check", "note~a=b")
+        self.assertEqual(json.loads(output.stdout)["checks"],
+                         {"tag": {"equals": "<b>"}, "note": {"review": "a=b"}})
 
     def test_bad_options(self):
         for args in ([], ["--init", "ab", "file.json"], ["--init", "ab", "--check", "status"],
