@@ -1,5 +1,31 @@
 # Use in CI
 
+- [Check requirements and scope](#check-requirements-and-scope) with `gate.py`
+- [Compare A and B results](#compare-a-and-b-results) with `liftprobe.py`
+
+## Check requirements and scope
+
+Commit `.liftprobe/contract.json` and the skill folder, then run the gate on pull requests. See [mechanisms](../skills/liftprobe/references/mechanisms.md) for the contract.
+
+```yaml
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # --base needs the base branch.
+          persist-credentials: false
+      - run: python3 -I .claude/skills/liftprobe/scripts/gate.py --base "origin/$GITHUB_BASE_REF"
+```
+
+Set up whatever your `run` commands need before the last step. The contract is read from the base commit. If the base has none yet, the gate only warns and uses the branch's contract, so merge the contract first. The script itself comes from the branch under test: review changes to the skill folder. See also the [security policy](../SECURITY.md#using-the-gate-in-ci).
+
+## Compare A and B results
+
 Record paired A and B results with your own test runner, in the [scorer format](../skills/liftprobe/references/measurement.md). Then run:
 
 ```sh

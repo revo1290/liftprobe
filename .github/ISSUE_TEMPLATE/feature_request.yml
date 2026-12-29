@@ -1,0 +1,17 @@
+name: Feature request / 機能の提案
+description: Suggest a change to the skill, a script or the docs
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / 困っていること
+      description: A small made-up case where the current behavior falls short. Issues are public, so leave out private details.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you would like instead / どうなってほしいか
+    validations:
+      required: true

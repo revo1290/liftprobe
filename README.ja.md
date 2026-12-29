@@ -1,8 +1,21 @@
 # LiftProbe
 
+[![Check LiftProbe](https://github.com/revo1290/liftprobe/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/revo1290/liftprobe/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 AIの仕事を仕組みで確かにするAgent Skillです。終わった作業を振り返り、失敗をテスト・hook・skillの変更に落とします。要件を落とす・頼んでいない所を変える作業を不合格にするゲートと、skillやagentの変更が本当に効いたかを実測する試行ランナーが付いています。
 
 [English](README.md) · [スキルなしで試す](docs/quickstart.md) · [A/B比較の手順](skills/liftprobe/references/measurement.md) · [CIで使う](docs/ci.md)
+
+## 必要なもの
+
+| 使うもの | 必要な環境 |
+| --- | --- |
+| スキルによる振り返り | Agent Skillsを読み込めるAIツール |
+| `liftprobe.py`（集計） | Python 3.10以上 |
+| `gate.py`（ゲート） | Python 3.10以上とgit |
+| `trial.py`（試行） | Python 3.10以上、git、Claude CodeやCodexなどのエージェントCLI |
+
+スクリプトは標準ライブラリだけを使います。CIではLinuxで検証しています。
 
 ## 導入
 
@@ -129,4 +142,27 @@ python3 -I .claude/skills/liftprobe/scripts/liftprobe.py run.json --rerun > reru
 
 振り返りの内容は、使っているAIサービスに送られます。機密情報は除いてから使ってください。
 
-参考にした資料は[英語版のREADME](README.md#sources)にあります。ライセンスは[MIT](LICENSE)です。
+## ドキュメント
+
+リンク先は、クイックスタートを除き英語です。
+
+| ガイド | 内容 |
+| --- | --- |
+| [スキルなしで試す](docs/quickstart.md) | どのチャットにも貼れるプロンプト（日英） |
+| [A/B比較の手順](skills/liftprobe/references/measurement.md) | 入力形式、判定の意味、計算方法 |
+| [初回と最終結果の振り返り](skills/liftprobe/references/session.md) | 1つの会話の中での比べ方 |
+| [仕組み化の手順](skills/liftprobe/references/mechanisms.md) | 契約、Stop hook、その他の対策 |
+| [試行の手順](skills/liftprobe/references/trials.md) | skill、agent、hookの変更の実測 |
+| [CIで使う](docs/ci.md) | 終了コードとパイプラインの手順 |
+| [原因の調べ方](skills/liftprobe/references/diagnosis.md) | 具体例 |
+| [変更履歴](CHANGELOG.md) | バージョンごとの変更 |
+
+## 参加とサポート
+
+質問、不具合の報告、提案は[Issue](https://github.com/revo1290/liftprobe/issues/new/choose)へお願いします。日本語で構いません。[参加の手引き](CONTRIBUTING.md)、[行動規範](CODE_OF_CONDUCT.md)、[セキュリティ方針](SECURITY.md)もご覧ください。
+
+参考にした資料は[英語版のREADME](README.md#sources)にあります。
+
+## ライセンス
+
+[MIT](LICENSE)

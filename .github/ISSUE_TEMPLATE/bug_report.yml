@@ -1,0 +1,46 @@
+name: Bug report / 不具合の報告
+description: A script or the skill did something unexpected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or Japanese. Use a small made-up case. Issues are public: never include real transcripts, personal details, tokens or private files.
+        日本語でも構いません。架空の小さな例を使ってください。Issueは公開されるため、実際の会話記録、個人情報、トークン、非公開のファイルは書かないでください。
+  - type: dropdown
+    id: part
+    attributes:
+      label: Part / 対象
+      options:
+        - Skill review / スキルの振り返り
+        - liftprobe.py (scorer)
+        - gate.py (gate)
+        - trial.py (trials)
+        - Documentation / ドキュメント
+        - Other / その他
+    validations:
+      required: true
+  - type: textarea
+    id: case
+    attributes:
+      label: What you did / 実行したこと
+      description: The command or prompt, and a small made-up input.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Current output / 実際の出力
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected output / 期待する出力
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment / 環境
+      description: OS, Python version, AI tool and model, and the LiftProbe commit if you know it.

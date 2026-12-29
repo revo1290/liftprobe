@@ -1,8 +1,21 @@
 # LiftProbe
 
+[![Check LiftProbe](https://github.com/revo1290/liftprobe/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/revo1290/liftprobe/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 An Agent Skill for making AI work hold up. It reviews a finished task and turns the failure into a check, hook or skill change. Two tools back it: a gate that fails a task which drops a requirement or changes things it was not asked to, and a trial runner that measures whether a skill or agent change really helped.
 
 [日本語](README.ja.md) · [Try it without installing](docs/quickstart.md) · [Comparing A and B](skills/liftprobe/references/measurement.md) · [Use in CI](docs/ci.md)
+
+## Requirements
+
+| To use | You need |
+| --- | --- |
+| The skill's review | An AI tool that loads Agent Skills |
+| `liftprobe.py` (scorer) | Python 3.10 or newer |
+| `gate.py` (gate) | Python 3.10 or newer, and git |
+| `trial.py` (trials) | Python 3.10 or newer, git, and an agent CLI such as Claude Code or Codex |
+
+The scripts use the standard library only. CI tests them on Linux.
 
 ## Install
 
@@ -135,4 +148,23 @@ A review sends its input to the AI service you use. Remove confidential details 
 - Skill locations: [Claude Code](https://code.claude.com/docs/en/skills), [Codex](https://developers.openai.com/codex/skills/), [Gemini CLI](https://geminicli.com/docs/cli/skills/), [GitHub Copilot](https://docs.github.com/en/copilot/concepts/customizations/agent-skills)
 - Related tools: [Promptfoo](https://www.promptfoo.dev/docs/) runs evaluations across providers. [Prompt Sensei](https://github.com/chengzhongwei/Prompt-sensei) coaches prompt writing.
 
-[MIT license](LICENSE). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
+## Documentation
+
+| Guide | Contents |
+| --- | --- |
+| [Try it without installing](docs/quickstart.md) | A prompt to paste into any chat |
+| [Comparing A and B](skills/liftprobe/references/measurement.md) | Input format, verdicts and calculation |
+| [Review of first and final results](skills/liftprobe/references/session.md) | How one conversation is compared |
+| [Mechanisms](skills/liftprobe/references/mechanisms.md) | The contract, the Stop hook and other fixes |
+| [Trials](skills/liftprobe/references/trials.md) | Measuring a skill, agent or hook change |
+| [Use in CI](docs/ci.md) | Exit codes and pipeline steps |
+| [Diagnosis](skills/liftprobe/references/diagnosis.md) | Worked cases |
+| [Changelog](CHANGELOG.md) | What changed in each version |
+
+## Contributing and support
+
+Questions, bug reports and ideas go to [issues](https://github.com/revo1290/liftprobe/issues/new/choose). See [contributing](CONTRIBUTING.md), the [code of conduct](CODE_OF_CONDUCT.md) and the [security policy](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)
