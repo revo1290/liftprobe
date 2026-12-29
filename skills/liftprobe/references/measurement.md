@@ -15,7 +15,7 @@ Have subjective checks judged by someone who cannot see which arm they are readi
 `--init` prints a blank file with your cases and checks in it.
 
 ```sh
-python3 -I scripts/liftprobe.py --init ab --case create --case duplicate --check status=201 --check 'time_ms<=500' > run.json
+python3 -I scripts/liftprobe.py --init ab --case list --case search --check status=200 --check 'time_ms<=500' > run.json
 ```
 
 ```json
@@ -42,7 +42,7 @@ python3 -I scripts/liftprobe.py --init ab --case create --case duplicate --check
 | `setup` | Shared by both arms. An arm can override `model`, `environment` or `budget`. |
 | `baseline`, `candidate` | A and B. For a single condition, leave out `candidate` here and in every case. |
 | `variant` | The one thing that changed |
-| `checks` | Shared by all cases. A case can have its own `checks` instead. |
+| `checks` | Shared by all cases. A case that expects something else, such as status 409, has its own `checks`. |
 | `cases[].baseline` | One object per trial |
 
 | Check | Passes when |
@@ -51,7 +51,7 @@ python3 -I scripts/liftprobe.py --init ab --case create --case duplicate --check
 | `{"equals": 0.3, "tolerance": 0.01}` | Within 0.01. Without `tolerance`, only floating-point rounding is ignored. |
 | `{"min": 1, "max": 5}` | In range, ends included. Either bound can be used alone. |
 | `{"review": "criterion"}` | The observation is `{"pass": true, "evidence": "..."}` |
-| add `"requires": "rows"` | Counted only if the check `rows` passed in the same trial. Otherwise unknown. |
+| add `"requires": "rows"` | Counted only if the check `rows` passed in the same trial. Otherwise unknown. If `rows` failed, this does not count as a missing observation. |
 
 A missing or null observation is unknown. List the most important checks and cases first, because ties in the next step follow that order. Case names, check names and errors appear in the output. Recorded values and evidence do not, so keep private details out of the names.
 

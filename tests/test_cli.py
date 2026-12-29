@@ -152,8 +152,8 @@ class Outcomes(unittest.TestCase):
             self.assertNotIn("private observation", output.stdout + output.stderr)
 
     def test_human_output_from_file_warns_on_exploratory_data(self):
-        result = subprocess.run([sys.executable, "-I", str(CLI), str(ROOT / "examples/api.json")],
-                                text=True, capture_output=True, timeout=10, check=True)
+        result = subprocess.run([sys.executable, "-I", str(CLI), str(ROOT / "examples/api.json"),
+                                 "--lang", "en"], text=True, capture_output=True, timeout=10, check=True)
         self.assertIn("could be chance", result.stdout)
         self.assertIn("empty-id", result.stdout)
         self.assertIn("+20 points", result.stdout)
@@ -164,6 +164,10 @@ class Outcomes(unittest.TestCase):
                 ({"equals": 0.3}, 0.3001, "fail"), ({"equals": 10**17}, 10**17 + 1, "fail"),
                 ({"equals": 100, "tolerance": 2}, 102, "pass"),
                 ({"equals": 100, "tolerance": 2}, 102.1, "fail"),
+                ({"equals": 0.3, "tolerance": 0.01}, 0.31, "pass"),
+                ({"equals": 0.3, "tolerance": 0.01}, 0.3101, "fail"),
+                ({"equals": 1700000000}, 1700000001.0, "fail"),
+                ({"max": 1000000000}, 1000000000.9, "fail"),
                 ({"min": 1, "max": 5}, 5, "pass"), ({"min": 1, "max": 5}, 6, "fail"),
                 (201, 201, "pass"), ("ok", "OK", "fail")):
             with self.subTest(check=check, value=value):
@@ -211,6 +215,18 @@ class Verdicts(unittest.TestCase):
                 self.assertEqual(pair["verdict"], verdict)
                 self.assertAlmostEqual(pair["p_value"], p, places=3)
 
+    def test_a_check_blocked_by_a_failure_is_not_missing_evidence(self):
+        data = repeated(0, 4, 4)
+        data["checks"]["ms"] = {"max": 500, "requires": "ok"}
+        for arm in ("baseline", "candidate"):
+            for trial in data["cases"][0][arm]:
+                trial["ms"] = 400
+        self.assertEqual(score(data)["comparison"]["verdict"], "improved")
+        data["cases"][0]["candidate"][0]["ms"] = None
+        result = score(data)
+        self.assertEqual(result["comparison"]["verdict"], "incomplete")
+        self.assertEqual(result["next_step"]["check"], "ms")
+
     def test_suggested_repeat_count_settles_the_same_rates(self):
         for before, after, trials in ((1, 0, 1), (10, 9, 10), (2, 1, 2)):
             step = score(repeated(before, after, trials))["next_step"]
@@ -254,6 +270,21 @@ class Template(unittest.TestCase):
         cases = json.loads(output.stdout)["cases"]
         self.assertEqual([case["id"] for case in cases], ["x", "y"])
         self.assertEqual(len(cases[0]["candidate"]), 2)
+
+    def test_two_bounds_on_one_name_are_merged_and_repeats_rejected(self):
+        output = self.init("--init", "ab", "--check", "w>=1", "--check", "w<=5")
+        self.assertEqual(json.loads(output.stdout)["checks"], {"w": {"min": 1, "max": 5}})
+        for extra in ("w>=2", "w=3"):
+            output = self.init("--init", "ab", "--check", "w>=1", "--check", extra)
+            self.assertEqual(output.returncode, 2)
+            self.assertIn("w", output.stderr)
+
+    def test_redirected_template_is_utf8_on_any_locale(self):
+        for name in ("二重登録", "café"):
+            made = subprocess.run([sys.executable, str(CLI), "--init", "ab", "--case", name],
+                                  capture_output=True, timeout=10,
+                                  env={**os.environ, "PYTHONIOENCODING": "cp932"})
+            self.assertEqual(json.loads(made.stdout.decode("utf-8"))["cases"][0]["id"], name)
 
     def test_bad_options(self):
         for args in ([], ["--init", "ab", "file.json"], ["--init", "ab", "--check", "status"],

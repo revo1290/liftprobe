@@ -113,7 +113,7 @@ TEXT = {
     "t_lost_evidence": ("met at first, now unverified", "初回は達成、今は未確認"),
     "t_unconfirmed_fix": ("failed at first, now unverified", "初回は未達、今は未確認"),
     "t_still_unknown": ("unverified", "未確認のまま"),
-    "added": ("Added later", "後から増えた要件"), "events": ("Between deliveries", "途中の出来事"),
+    "added": ("Added later", "後から増えた要件"), "events_label": ("Between deliveries", "途中の出来事"),
     "none": ("none", "なし"),
     "pass": ("met", "達成"), "fail": ("not met", "未達"), "unknown": ("unverified", "未確認"),
     # Next steps
@@ -297,9 +297,10 @@ def grade(spec, value):
 
 def near(value, target, tolerance=0):
     """Absorb binary rounding such as 0.1 + 0.2. Integers stay exact."""
-    if tolerance and abs(value - target) <= tolerance:
-        return True
-    return float in (type(value), type(target)) and math.isclose(value, target, rel_tol=1e-9)
+    rounding = 0
+    if float in (type(value), type(target), type(tolerance)):
+        rounding = 1e-12 * max(abs(value), abs(target))
+    return abs(value - target) <= tolerance + rounding
 
 
 def grade_checks(checks, values):
@@ -317,22 +318,24 @@ def tally(statuses):
 
 def summarize_case(checks, trials):
     graded = [grade_checks(checks, trial) for trial in trials]
-    outcomes, issues = [], []
+    outcomes, issues, gaps = [], [], 0
     for index, (results, blocked) in enumerate(graded, 1):
         failed = [name for name, status in results.items() if status == "fail"]
         missing = [name for name, status in results.items() if status == "unknown"]
         # One failed check settles the trial, whatever else is missing.
         outcomes.append("fail" if failed else "unknown" if missing else "pass")
+        # A check blocked by a failed prerequisite is settled. No observation could fill it.
+        gaps += sum(blocked.get(name, name) not in failed for name in missing)
         if failed or missing:
             issues.append({"trial": index, "failed": failed, "missing": missing,
                            "blocked_by": blocked})
-    return {**tally(outcomes), "trials": len(trials), "issues": issues,
+    return {**tally(outcomes), "trials": len(trials), "gaps": gaps, "issues": issues,
             "checks": {name: tally(results[name] for results, _ in graded) for name in checks}}
 
 
 def summarize_arm(cases, arm):
     rows = [case[arm] for case in cases]
-    total = {key: sum(row[key] for row in rows) for key in ("pass", "fail", "unknown", "trials")}
+    total = {key: sum(row[key] for row in rows) for key in ("pass", "fail", "unknown", "trials", "gaps")}
     checks = {key: sum(check[key] for row in rows for check in row["checks"].values())
               for key in ("pass", "fail", "unknown")}
     low, high = (percent(n, total["trials"]) for n in (total["pass"], total["pass"] + total["unknown"]))
@@ -437,7 +440,7 @@ def compare(cases, totals):
         verdict = "regressed"
     elif losses:
         verdict = "possible_regression"
-    elif a["checks"]["unknown"] or b["checks"]["unknown"]:
+    elif a["gaps"] or b["gaps"]:
         verdict = "incomplete"
     elif delta > 0:
         verdict = "improved" if p <= ALPHA else "promising"
@@ -728,7 +731,7 @@ def render_session(result):
         lines.append(t("added") + ": " + ", ".join(f"{name} ({t(status)})"
                                                  for name, status in result["added"].items()))
     if result["events"] is not None:
-        lines.append(t("events") + ": " + (", ".join(result["events"]) or t("none")))
+        lines.append(t("events_label") + ": " + (", ".join(result["events"]) or t("none")))
     return lines
 
 
@@ -833,7 +836,12 @@ def parse_check(text):
 
 
 def template(kind_, checks, ids, trials):
-    checks = dict(checks or [("check-1", {"equals": True})])
+    rules, checks = checks or [("check-1", {"equals": True})], {}
+    for name, spec in rules:
+        merged = checks.get(name, {}) | spec
+        if name in checks and (merged.keys() != {"min", "max"} or len(checks[name]) == 2):
+            raise Invalid(t("duplicate_key", name=shown(name)))
+        checks[name] = merged
     empty = dict.fromkeys(checks)
     if kind_ == "session":
         data = {"version": 1, "mode": "session", "checks": checks, "first": empty, "final": empty}
@@ -854,7 +862,7 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="examples:\n"
-               "  liftprobe.py --init ab --case create --case duplicate --check status=201 > run.json\n"
+               "  liftprobe.py --init ab --case list --case search --check status=200 > run.json\n"
                "  liftprobe.py run.json\n"
                "  liftprobe.py run.json --gate --json\n\n"
                "exit codes with --gate:\n"
@@ -873,7 +881,9 @@ def main():
     args = parser.parse_args()
     locale = next((os.environ[key] for key in ("LC_ALL", "LC_MESSAGES", "LANG") if os.environ.get(key)), "")
     LANG = int(args.lang == "ja" or (args.lang == "auto" and locale.startswith("ja")))
-    sys.stdout.reconfigure(errors="backslashreplace")
+    # Files must be UTF-8 so that --init output can be read back on any locale.
+    sys.stdout.reconfigure(errors="backslashreplace",
+                           encoding=None if sys.stdout.isatty() else "utf-8")
     if bool(args.init) == bool(args.input):
         parser.error("give one input file, - for stdin, or --init")
     if args.init is None and (args.case or args.check or args.trials is not None):

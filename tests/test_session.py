@@ -99,6 +99,11 @@ class SessionReview(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertNotIn("Traceback", result.stderr)
 
+    def test_bad_event_lists_the_allowed_values(self):
+        data = sample("session")
+        data["events"] = ["user_feedback"]
+        self.assertIn("scope_change", run(json.dumps(data)).stderr)
+
     def test_bad_prerequisites_are_not_silently_skipped(self):
         for name in ("deleted", "data_rows", "time_ms_at_10_rows", None, ["data_rows"]):
             data = sample("session")

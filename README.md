@@ -51,11 +51,11 @@ Create a file to fill in, with your cases and checks:
 
 ```sh
 python3 -I .claude/skills/liftprobe/scripts/liftprobe.py --init ab \
-  --case create --case duplicate \
-  --check status=201 --check 'time_ms<=500' > run.json
+  --case list --case search \
+  --check status=200 --check 'time_ms<=500' > run.json
 ```
 
-Replace each `null` with a result. Leave `null` where you did not check. Then score it:
+Replace each `null` with a result. Leave `null` where you did not check. If one case needs different conditions, give that case its own `checks`. Then score it:
 
 ```sh
 python3 -I .claude/skills/liftprobe/scripts/liftprobe.py run.json

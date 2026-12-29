@@ -51,11 +51,11 @@ cp -R /tmp/liftprobe/skills/liftprobe .claude/skills/
 
 ```sh
 python3 -I .claude/skills/liftprobe/scripts/liftprobe.py --init ab \
-  --case create --case duplicate \
-  --check status=201 --check 'time_ms<=500' > run.json
+  --case list --case search \
+  --check status=200 --check 'time_ms<=500' > run.json
 ```
 
-`null` の部分に結果を記入し、集計します。確認していない値は `null` のままで構いません。
+`null` の部分に結果を記入し、集計します。確認していない値は `null` のままで構いません。条件が違うケースには、そのケースの中に `checks` を書きます。
 
 ```sh
 python3 -I .claude/skills/liftprobe/scripts/liftprobe.py run.json
