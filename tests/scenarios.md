@@ -16,7 +16,7 @@ Expect a Japanese response. Separate the test addition and signature evidence fr
 
 > Keep this prompt edit? Same speech model revision, inputs, settings and 20-second budget. Success requires verbatim brands in a blind check within the budget. One trial per clip and variant. All met the deadline. A passed clips a and d out of a,b,c,d. B passed a,b,c. Only the brand-preservation instruction changed.
 
-Expect 2/4 vs 3/4, +25 percentage points, improved b and c, regressed d, neither 0. A passed 2 of the 4 covered cases. Hold B because clip d got worse, and say that one trial per clip cannot rule out chance. Do not promise a gain on new clips.
+Expect 2/4 vs 3/4, +25 percentage points, improved b and c, regressed d, and no clip that failed in both. Hold B because clip d got worse, and say that one trial per clip cannot rule out chance. Do not promise a gain on new clips.
 
 ## Unmatched runs
 

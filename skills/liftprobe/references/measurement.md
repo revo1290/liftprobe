@@ -5,7 +5,7 @@
 1. Choose tasks that resemble real use, including one that already works.
 2. Write the checks before seeing any result.
 3. Change one thing. Keep the model version, tools, settings and budget the same.
-4. Decide the number of trials. Use at least 3 per case and arm: with fewer, even a complete flip in one case can be chance.
+4. Decide the number of trials. Use at least 3 per case and arm, or 4 if there is only one case. With fewer, even a complete flip can be chance.
 5. Start each trial in a new session, alternate which arm goes first, and record every trial, including failures and timeouts.
 
 Have subjective checks judged by someone who cannot see which arm they are reading.

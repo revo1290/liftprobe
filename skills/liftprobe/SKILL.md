@@ -13,7 +13,7 @@ Answer in the user's language. Review one task: the one named, otherwise the las
 | --- | --- |
 | One result | Steps 2 to 5 |
 | First and corrected results in one conversation | Steps 2 to 5, plus [session.md](references/session.md) |
-| Separate runs of A and B | [measurement.md](references/measurement.md) and the scorer |
+| Separate runs of A and B | [measurement.md](references/measurement.md), the scorer and the comparison format below. Skip steps 2 to 5. |
 | A prompt or configuration, no result | Give a revised version and the checks to run on it. No grades. |
 | Neither request nor result | Ask once for both, with private details removed. Stop there. |
 
@@ -34,7 +34,7 @@ Reading files that are part of the task is fine. Do not rerun paid work, search 
 
 ## 4. Find where it broke
 
-Take the gap that costs the user most: a false claim or lost data first, then something that used to work, then an unmet requirement, then an unknown. For that gap, ask these in order. The first "no" is where to act.
+Take the gap that costs the user most: a false claim or lost data first, then something that used to work, then an unmet requirement, then an unknown. For that gap, ask these in order. The first "no" is where to act. If the gap is a false claim, go straight to question 5: a blocked tool explains why something was not checked, not why it was reported as done.
 
 1. Was the requirement stated before the work began? → State it in the request.
 2. Did the model have the information it needed? → Supply that file, value or example.
@@ -56,18 +56,28 @@ If every requirement is met with evidence, say that nothing needs to change.
 
 ## Answer format
 
-Fit it on one screen. No preamble, no praise, no summary at the end. Skip a line that has nothing to say.
+Fit it on one screen. No preamble, no praise, no summary at the end. Skip a line that has nothing to say. Write it as normal text, not as a quote block, and leave out this skill's step numbers and file names.
 
 > **Conclusion.** One sentence: what was achieved and the gap that matters most.
 >
 > | Requirement | Grade | Evidence |
 > | --- | --- | --- |
 >
-> **Where it broke:** the step from section 4. Say whether it was observed or is a guess.
+> **Where it broke:** the point found in step 4, in plain words. Say whether it was observed or is a guess.
 >
 > **Use this next time:** text to paste, or one concrete action.
 >
 > **How to tell it worked:** the result to look for, and one thing that already works and must stay.
+
+For A/B runs, use this instead:
+
+> **Conclusion.** Adopt B, hold or reject it, and the reason in one sentence.
+>
+> **Numbers:** passes out of trials for A and for B, and the difference in percentage points. If the runs are not comparable, give the two counts, name the mismatch and leave out the difference.
+>
+> **Changed cases:** what got better, what got worse, and what neither passed.
+>
+> **Next:** the runs that would settle it, with a trial count.
 
 With more than six requirements, list the ones not met or unknown and give a count for the rest.
 
@@ -96,4 +106,4 @@ Example, for a request to fix double registration and add a regression test:
 
 ## Scorer
 
-For A/B runs, or a session with many checks, use `python3 -I scripts/liftprobe.py FILE` from this skill's directory. Add `--lang ja` or `--lang en` to match the user. Write the JSON yourself from the evidence. `--init ab`, `--init single` and `--init session` print a blank file. Lead with its verdict, and replace its general next step with one based on the actual outputs. Without Python, apply the rules in [measurement.md](references/measurement.md) by hand and leave out the p-value.
+For A/B runs, or a session with many checks, use `python3 -I scripts/liftprobe.py FILE` from this skill's directory. Add `--lang ja` or `--lang en` to match the user. Write the JSON yourself from the evidence. Use `-` as FILE to pass it on standard input when you cannot write files. `--init ab`, `--init single` and `--init session` print a blank file. Lead with its verdict, and replace its general next step with one based on the actual outputs. Without Python, apply the rules in [measurement.md](references/measurement.md) by hand and leave out the p-value.
