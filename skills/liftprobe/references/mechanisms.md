@@ -48,11 +48,15 @@ Its commands run with your permissions. Do not run a contract you have not read.
 
 ## Make it run by itself
 
-**CI**, for any agent. The contract is read from the base commit, so the branch under test cannot weaken it.
+**CI**, for any agent. The contract is read from the base commit, so editing it in the branch does not weaken it. The branch can still edit the workflow and the script, so run the script from the base and have a person review workflow changes. A contract used here judges every pull request: keep only requirements that always hold, and leave out `allow`.
 
 ```sh
-python3 -I skills/liftprobe/scripts/gate.py --base origin/main
+base=$(mktemp -d)
+git worktree add --detach "$base" origin/main
+python3 -I "$base/.claude/skills/liftprobe/scripts/gate.py" --base origin/main
 ```
+
+If the skill is in `.agents/skills`, change the path.
 
 **Claude Code**, as a Stop hook in `.claude/settings.json`. While the gate fails, the agent is sent back with the list. It is let go when a further attempt changes nothing, so it cannot loop. Ask the user before adding it.
 
@@ -65,7 +69,7 @@ For other products, use their documented hook if they have one, or CI.
 
 ## What it cannot do
 
-- It is a guard against mistakes, not against an adversary. An agent with shell access can remove the record in `.git`. CI with `--base` is the boundary.
+- It is a guard against mistakes, not against an adversary. An agent with shell access can remove the record in `.git`. CI with `--base` is the stronger check.
 - It does not see files that git ignores.
 - It checks what the contract says. A missing requirement is not checked.
 
