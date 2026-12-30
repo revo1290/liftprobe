@@ -35,6 +35,17 @@ cp -R /tmp/liftprobe/skills/liftprobe .claude/skills/
 
 `.claude/skills` is for Claude Code. For Codex, Gemini CLI or GitHub Copilot use `.agents/skills`.
 
+In Claude Code you can install it as a plugin instead. Type these in a session.
+
+```
+/plugin marketplace add revo1290/liftprobe
+/plugin install liftprobe@liftprobe
+```
+
+The command is then `/liftprobe:liftprobe`. The commands below assume the skill is in `.claude/skills`, so to run the scripts yourself or from a hook or CI, use one of the two methods above.
+
+For Claude.ai, download [liftprobe.zip](https://github.com/revo1290/liftprobe/releases/latest/download/liftprobe.zip) and upload it as a [custom skill](https://support.claude.com/en/articles/12512198-how-to-create-custom-skills).
+
 ## Stop dropped requirements and unrequested changes
 
 Write what the task must achieve and what it may touch, once, before the work.

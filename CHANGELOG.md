@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
+
+Install
+- Claude Code can install the skill as a plugin from this repository.
+- Each release has a `liftprobe.zip` to upload to Claude.ai as a custom skill.
 
 Percentages
 - Asking what percentage you got now returns a number with its base: the requirements met for one result, or the share of observed reach for A and B. Before, the skill declined. It is still never a share of the model's limit, and there is no number without a result or a comparable record.

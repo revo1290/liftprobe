@@ -35,6 +35,17 @@ cp -R /tmp/liftprobe/skills/liftprobe .claude/skills/
 
 `.claude/skills` はClaude Code用です。Codex、Gemini CLI、GitHub Copilotでは `.agents/skills` に置き換えてください。
 
+Claude Codeでは、プラグインとしても導入できます。セッションで次を入力します。
+
+```
+/plugin marketplace add revo1290/liftprobe
+/plugin install liftprobe@liftprobe
+```
+
+この場合のコマンドは `/liftprobe:liftprobe` です。以降のコマンド例はスキルが `.claude/skills` にある前提です。スクリプトを自分で実行する場合や、hookやCIで使う場合は、上の2つの方法で導入してください。
+
+Claude.aiでは、[liftprobe.zip](https://github.com/revo1290/liftprobe/releases/latest/download/liftprobe.zip)をダウンロードし、[カスタムスキル](https://support.claude.com/en/articles/12512198-how-to-create-custom-skills)としてアップロードします。
+
 ## 要件の抜けと勝手な変更を止める
 
 達成すべきことと、触ってよい範囲を、作業の前に1回書きます。

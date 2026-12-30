@@ -22,6 +22,16 @@ class Release(unittest.TestCase):
         self.assertIn("liftprobe.py", body)
         self.assertIn("$liftprobe", (SKILL / "agents/openai.yaml").read_text(encoding="utf-8"))
 
+    def test_plugin_files_match_the_skill_and_changelog(self):
+        plugin, market = (json.loads((ROOT / f".claude-plugin/{name}.json").read_text(encoding="utf-8"))
+                          for name in ("plugin", "marketplace"))
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertEqual(plugin["version"], re.search(r"^## (\d+\.\d+\.\d+)$", changelog, re.M)[1])
+        entry, = market["plugins"]
+        self.assertEqual({plugin["name"], entry["name"], market["name"]}, {SKILL.name})
+        self.assertEqual(entry["source"], "./")
+        self.assertNotIn("version", entry)
+
     def test_local_documentation_links_exist(self):
         for document in ROOT.rglob("*.md"):
             for url in re.findall(r"\]\(([^()]+)\)", document.read_text(encoding="utf-8")):

@@ -1,0 +1,10 @@
+{
+  "name": "liftprobe",
+  "version": "0.5.0",
+  "description": "Check what an AI delivered against what was asked, and turn the failure into a check, hook or skill change.",
+  "author": {"name": "revo1290"},
+  "homepage": "https://github.com/revo1290/liftprobe",
+  "repository": "https://github.com/revo1290/liftprobe",
+  "license": "MIT",
+  "keywords": ["agent-skill", "evaluation", "review", "prompt"]
+}
