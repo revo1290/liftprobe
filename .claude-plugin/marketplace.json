@@ -1,0 +1,12 @@
+{
+  "name": "liftprobe",
+  "description": "The LiftProbe Agent Skill.",
+  "owner": {"name": "revo1290"},
+  "plugins": [
+    {
+      "name": "liftprobe",
+      "source": "./",
+      "description": "Check what an AI delivered against what was asked, and turn the failure into a check, hook or skill change."
+    }
+  ]
+}
